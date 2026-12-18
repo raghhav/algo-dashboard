@@ -1,0 +1,1018 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' https://cdnjs.cloudflare.com; style-src 'unsafe-inline'; connect-src 'self' https://api.github.com; img-src data:; base-uri 'none'; form-action 'none'">
+<title>Algo dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/js-yaml/4.1.0/js-yaml.min.js" defer></script>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04);
+  --series: #257de0; --up: #006c10; --down: #dc3c3d; --bar-up: #257de0; --bar-down: #ec4647;
+  --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --accent: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+    --series: #338ced; --up: #53c556; --down: #eb6263; --bar-up: #338ced; --bar-down: #eb6263;
+    --good: #0aac23; --accent: #338ced;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--ink); }
+body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+a { color: var(--accent); text-decoration: none; }
+button, input, select { font: inherit; color: inherit; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+header { position: sticky; top: 0; z-index: 5; background: var(--page); border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top); }
+.bar { display: flex; align-items: center; gap: 10px; padding: 10px 0 4px; }
+.bar h1 { font-size: 17px; margin: 0; font-weight: 650; }
+.spacer { flex: 1; }
+.iconbtn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 10px;
+  cursor: pointer; font-size: 13px; }
+.iconbtn:hover { background: var(--wash); }
+nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+nav::-webkit-scrollbar { display: none; }
+nav a { padding: 6px 11px; border-radius: 8px; color: var(--ink2); white-space: nowrap; font-size: 14px; }
+nav a.on { color: var(--ink); background: var(--wash); font-weight: 600; }
+.badge { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px;
+  border-radius: 6px; border: 1px solid var(--border); color: var(--ink2); }
+.badge.live { color: #fff; background: var(--crit); border-color: transparent; }
+.badge.demo { color: #0b0b0b; background: var(--warn); border-color: transparent; }
+main { padding: 14px 0 60px; transition: opacity .2s; }
+main.loading { opacity: .55; pointer-events: none; }
+.muted { color: var(--ink2); }
+.small { font-size: 13px; }
+.up { color: var(--up); } .down { color: var(--down); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; font-weight: 650; }
+.card h2 .muted { font-weight: 400; }
+.hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.hero .big { font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 700px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.kpi .l { font-size: 12px; color: var(--ink2); }
+.kpi .v { font-size: 19px; font-weight: 650; margin-top: 2px; }
+.kpi .s { font-size: 12px; color: var(--ink2); }
+.grid2 { display: grid; gap: 14px; }
+@media (min-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.grid2 > * { min-width: 0; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart svg:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; z-index: 3; }
+.tip .tv { font-size: 14px; font-weight: 650; }
+.tip .tl { color: var(--ink2); }
+.tip .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+.strats { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 700px) { .strats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.strat { display: block; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.strat:hover { background: var(--wash); }
+.strat .top { display: flex; align-items: center; gap: 8px; }
+.strat .name { font-weight: 650; }
+.strat .code { color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.strat .nums { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; }
+.strat .nums b { font-weight: 650; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 7px;
+  border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; color: var(--ink2); }
+.chip.good { color: var(--up); border-color: var(--good); }
+.chip.bad { color: var(--down); border-color: var(--crit); }
+.chip.run { color: var(--accent); border-color: var(--accent); }
+.prog { height: 4px; background: var(--grid); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+.prog i { display: block; height: 100%; background: var(--series); border-radius: 4px; }
+.trades { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+details.trade { min-width: 0; }
+details.trade { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+details.trade > summary { list-style: none; cursor: pointer; padding: 10px 12px; }
+details.trade > summary::-webkit-details-marker { display: none; }
+details.trade[open] > summary { border-bottom: 1px solid var(--border); }
+.tr1 { display: flex; align-items: center; gap: 8px; }
+.tr1 .sym { font-weight: 650; }
+.tr1 .pnl { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tr2 { display: flex; gap: 8px; font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.tr2 .r { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tr3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; font-size: 12px; }
+.tr3 div { min-width: 0; }
+.tr3 .l { color: var(--ink2); font-size: 11px; }
+.tr3 .v { font-variant-numeric: tabular-nums; font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.side { font-size: 10px; font-weight: 700; letter-spacing: .04em; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border); }
+.side.LONG { color: var(--up); } .side.SHORT { color: var(--down); } .side.PAIR { color: var(--accent); }
+.dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; padding: 10px 12px; font-size: 13px; }
+.dl dt { color: var(--ink2); } .dl dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink2); font-weight: 500; font-size: 12px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr.click { cursor: pointer; } tbody tr.click:hover { background: var(--wash); }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filters select, .filters input { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 14px; }
+.sumline { font-size: 13px; color: var(--ink2); margin: -4px 0 10px; }
+.empty { text-align: center; padding: 26px 10px; color: var(--ink2); }
+.back { display: inline-block; margin-bottom: 8px; font-size: 14px; }
+.title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.title h2 { font-size: 20px; margin: 0; }
+pre.log { margin: 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap;
+  word-break: break-word; max-height: 70vh; overflow: auto; }
+pre.log .w { color: #b07800; } pre.log .e { color: var(--down); font-weight: 600; } pre.log .t { color: var(--ink); font-weight: 600; }
+@media (prefers-color-scheme: dark) { pre.log .w { color: var(--warn); } }
+pre.log span { display: block; color: var(--ink2); }
+.notice { border-left: 3px solid var(--warn); }
+.notice.bad { border-left-color: var(--crit); }
+.notice.ok { border-left-color: var(--good); }
+.form { display: grid; gap: 10px; max-width: 520px; }
+.form label { font-size: 13px; color: var(--ink2); display: grid; gap: 4px; }
+.form input[type=text], .form input[type=password] { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: 15px; }
+.btn { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+ol.steps { padding-left: 20px; margin: 6px 0; font-size: 14px; } ol.steps li { margin: 4px 0; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.more { display: block; width: 100%; margin-top: 8px; }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; }
+.live-dot.off { background: var(--axis); }
+.opos { border-top: 1px solid var(--grid); padding: 9px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <h1>Algo</h1><span id="modeBadge"></span>
+      <span class="spacer"></span>
+      <button class="iconbtn" id="refreshBtn" title="Reload data">↻ Refresh</button>
+      <a class="iconbtn" href="#/connect" title="Token and repo">⚙</a>
+    </div>
+    <nav id="nav">
+      <a href="#/" data-r="">Overview</a>
+      <a href="#/trades" data-r="trades">Trades</a>
+      <a href="#/days" data-r="days">Days</a>
+      <a href="#/skipped" data-r="skipped">Skipped</a>
+      <a href="#/logs" data-r="logs">Logs</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><div class="empty">Loading…</div></main>
+<script>
+'use strict';
+/* ---------- small helpers (all data goes in as text, never as HTML) ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...kids) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+  for (const k of kids) if (k != null) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+const sum = (a, f = x => x) => a.reduce((s, x) => s + f(x), 0);
+const sgn = n => n > 0 ? '+' : n < 0 ? '−' : '';
+const inr = (n, d = 0) => n == null || isNaN(n) ? '—' : (n < 0 ? '−' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
+const sinr = n => n == null || isNaN(n) ? '—' : sgn(Math.round(n)) + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
+const px = n => n == null || isNaN(n) ? '—' : n.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fr = n => n == null || isNaN(n) ? '—' : sgn(+n.toFixed(2)) + Math.abs(n).toFixed(2) + 'R';
+const pct = (n, d = 1) => n == null || isNaN(n) || !isFinite(n) ? '—' : sgn(+n.toFixed(d)) + Math.abs(n).toFixed(d) + '%';
+const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const qty = n => n == null ? '—' : n.toLocaleString('en-IN');
+function compact(n) {
+  const a = Math.abs(n), s = n < 0 ? '−' : '';
+  if (a >= 1e7) return s + '₹' + (a / 1e7).toFixed(2) + 'Cr';
+  if (a >= 1e5) return s + '₹' + (a / 1e5).toFixed(2) + 'L';
+  if (a >= 1e3) return s + '₹' + (a / 1e3).toFixed(1) + 'K';
+  return s + '₹' + a.toFixed(0);
+}
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dshort = d => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${+dd} ${MON[+m - 1]}`; };
+const dlong = d => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${+dd} ${MON[+m - 1]} ${y}`; };
+const hm = t => (t || '').slice(0, 5);
+const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const istNow = () => new Date(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata' }));
+const mins = t => { if (!t) return null; const [a, b, c] = t.split(':').map(Number); return a * 60 + b + (c || 0) / 60; };
+function parseCSV(text) {
+  if (!text) return [];
+  const rows = []; let row = [], f = '', q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+    else if (c === '"') q = true;
+    else if (c === ',') { row.push(f); f = ''; }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(f); rows.push(row); row = []; f = ''; }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(f); rows.push(row); }
+  const head = rows.shift() || [];
+  return rows.filter(r => r.length > 1 || r[0] !== '').map(r => Object.fromEntries(head.map((k, i) => [k, r[i] ?? ''])));
+}
+const json = t => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+function yaml(t) {
+  if (!t) return {};
+  if (window.jsyaml) { try { return window.jsyaml.load(t) || {}; } catch { /* fall through */ } }
+  const out = { setups: {} }, cap = t.match(/^capital:\s*([\d.]+)/m), mode = t.match(/^mode:\s*(\w+)/m);
+  if (cap) out.capital = +cap[1];
+  if (mode) out.mode = mode[1];
+  for (const m of t.matchAll(/^\s{2}([a-z0-9_]+):\s*\{([^}]*)\}/gm)) {
+    const en = m[2].match(/enabled:\s*(true|false)/), ver = m[2].match(/version:\s*"?([\w.]+)"?/);
+    out.setups[m[1]] = { enabled: en ? en[1] === 'true' : true, version: ver ? ver[1] : '1.0' };
+  }
+  return out;
+}
+const WORDS = { nonews: 'no-news', preopen: 'pre-open', vwap: 'VWAP', fno: 'F&O', nifty: 'Nifty', ipo: 'IPO' };
+function setupName(id) {
+  const m = id.match(/^s(\d+)_(.*)$/);
+  const words = (m ? m[2] : id).split('_').map(w => WORDS[w] || w);
+  const s = words.join(' ');
+  return { code: m ? 'S' + m[1] : '', name: s.charAt(0).toUpperCase() + s.slice(1) };
+}
+const EXIT = { stop: 'Stop hit', target: 'Target hit', time: 'Time exit', square_off: 'Square-off', daily_loss_limit: 'Daily loss limit',
+  spread_stop: 'Spread stop', spread_target: 'Spread target', pair_leg_closed: 'Other leg closed', manual_stop: 'Stopped by hand',
+  stop_rejected: 'Stop order rejected', stop_at_entry: 'Price already past stop' };
+const exitName = r => EXIT[r] || (r ? r.replace(/_/g, ' ').replace(/^./, c => c.toUpperCase()) : '—');
+
+/* ---------- data sources ---------- */
+class AuthError extends Error {}
+const API = 'https://api.github.com';
+class GitHubSource {
+  constructor(repo, token, ref = 'main') { this.repo = repo; this.token = token; this.ref = ref; }
+  headers(raw) { return { Authorization: `Bearer ${this.token}`, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }; }
+  async get(url, raw) {
+    let r;
+    try { r = await fetch(url, { headers: this.headers(raw), cache: 'no-store' }); }
+    catch { throw new Error('Could not reach GitHub. Check your internet connection.'); }
+    if (r.status === 401) throw new AuthError('GitHub rejected the token. It may have expired or been deleted. Make a new one and enter it again.');
+    if (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0') throw new Error('GitHub rate limit reached. Try again in a few minutes.');
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
+    return raw ? r.text() : r.json();
+  }
+  path(p) { return `${API}/repos/${this.repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${this.ref}`; }
+  text(p) { return this.get(this.path(p), true); }
+  async list(p) { const j = await this.get(this.path(p), false); return Array.isArray(j) ? j.filter(x => x.type === 'file').map(x => ({ name: x.name, path: x.path, size: x.size })) : []; }
+  async check() {
+    const j = await this.get(`${API}/repos/${this.repo}`, false);
+    if (!j) throw new AuthError(`This token can't see ${this.repo}. When making the token, choose "Only select repositories", pick ${this.repo.split('/')[1]}, and set Contents to Read-only.`);
+    if (j.default_branch) this.ref = j.default_branch;
+  }
+  async lastCommit() {
+    const j = await this.get(`${API}/repos/${this.repo}/commits?per_page=1&sha=${this.ref}`, false).catch(() => null);
+    return Array.isArray(j) && j[0] ? { date: j[0].commit.committer.date, message: j[0].commit.message } : null;
+  }
+}
+class LocalSource { /* for testing: reads a folder served next to the page; logs/index.json lists the logs */
+  constructor(base) { this.base = base.replace(/\/?$/, '/'); }
+  async text(p) { const r = await fetch(this.base + p, { cache: 'no-store' }); return r.ok ? r.text() : null; }
+  async list(p) { const t = await this.text(p + '/index.json'); return (json(t) || []).map(n => ({ name: n, path: `${p}/${n}` })); }
+  async check() {}
+  async lastCommit() { return null; }
+}
+class MemorySource {
+  constructor(files, commit) { this.files = files; this.commit = commit; }
+  async text(p) { return this.files[p] ?? null; }
+  async list(p) { return Object.keys(this.files).filter(k => k.startsWith(p + '/')).map(k => ({ name: k.slice(p.length + 1), path: k })); }
+  async check() {}
+  async lastCommit() { return this.commit; }
+}
+
+/* ---------- sample data (clearly marked; generic names, no real rules) ---------- */
+const TRADE_FIELDS = ['date', 'mode', 'setup', 'version', 'symbol', 'side', 'pair_id', 'signal_time', 'intended_price', 'entry_time', 'entry_price', 'qty', 'stop', 'target', 'exit_time', 'exit_price', 'exit_reason', 'gross_pnl', 'costs', 'net_pnl', 'risk_amount', 'r_gross', 'r_net', 'slippage_entry', 'vix_at_entry', 'reason'];
+function toCSV(fields, rows) {
+  const q = v => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s; };
+  return [fields.join(','), ...rows.map(r => fields.map(f => q(r[f])).join(','))].join('\n') + '\n';
+}
+function demoFiles() {
+  let seed = 20261218;
+  const rnd = () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const R = (a, b) => a + (b - a) * rnd(), pick = a => a[Math.floor(rnd() * a.length)];
+  const tick = p => Math.round(p * 20) / 20, r4 = v => Math.round(v * 1e4) / 1e4;
+  const syms = [['RELIANCE', 1290], ['HDFCBANK', 1760], ['ICICIBANK', 1340], ['INFY', 1620], ['TCS', 3480], ['SBIN', 860], ['AXISBANK', 1190], ['LT', 3720], ['ITC', 405], ['BHARTIARTL', 2050], ['MARUTI', 12800], ['TATASTEEL', 158], ['SUNPHARMA', 1780], ['HCLTECH', 1690], ['KOTAKBANK', 2140], ['TITAN', 3610], ['WIPRO', 262], ['ADANIPORTS', 1430], ['NTPC', 332], ['BAJFINANCE', 940]];
+  const setups = Array.from({ length: 8 }, (_, i) => 'demo_setup_' + (i + 1));
+  const tilt = [0.22, 0.08, -0.18, 0.3, 0.0, 0.12, -0.28, 0.15];
+  const days = []; const d0 = new Date(Date.UTC(2026, 9, 26));
+  for (let i = 0; days.length < 38; i++) { const d = new Date(d0.getTime() + i * 864e5); if (d.getUTCDay() % 6) days.push(d.toISOString().slice(0, 10)); }
+  const fmtT = m => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.floor(m % 60)).padStart(2, '0')}:00`;
+  const costs = (entry, exit, q) => { const tb = entry * q, ts = exit * q, br = Math.min(20, tb * .001) + Math.min(20, ts * .001), ex = (tb + ts) * .0000297; return br + ex + ts * .00025 + tb * .00003 + (br + ex) * .18 + (tb + ts) * 1e-6; };
+  const trades = [], shadow = [], signals = []; let id = 1;
+  function mk(day, si, sym, side, base, outcomeTilt, extra = {}) {
+    const s = side === 'LONG' ? 1 : -1, intended = tick(base * (1 + R(-.03, .03))), entry = tick(intended + s * R(0, .1));
+    const dist = entry * R(.35, 1.1) / 100, stop = tick(entry - s * dist), target = tick(entry + s * 2 * dist), q = Math.max(1, Math.floor(2500 / dist));
+    const u = rnd() + outcomeTilt * .3; let r, why;
+    if (u > .68) { r = 2; why = 'target'; } else if (u < .42) { r = -1.04; why = 'stop'; } else { r = R(-.8, 1.5); why = 'time'; }
+    const em = R(9 * 60 + 20, 14 * 60 + 20); let xm = Math.min(em + R(10, 230), why === 'time' ? 15 * 60 : 14 * 60 + 50); if (why === 'time' && xm >= 15 * 60) why = 'square_off';
+    const exit = tick(entry + s * r * dist), gross = s * (exit - entry) * q, c = costs(entry, exit, q), net = gross - c;
+    return { date: day, mode: 'paper', setup: setups[si], version: '1.0', symbol: sym, side, pair_id: '', signal_time: fmtT(em), intended_price: intended,
+      entry_time: fmtT(em), entry_price: entry, qty: q, stop, target, exit_time: fmtT(xm), exit_price: exit, exit_reason: why, gross_pnl: r4(gross),
+      costs: r4(c), net_pnl: r4(net), risk_amount: 2500, r_gross: r4(gross / 2500), r_net: r4(net / 2500), slippage_entry: r4(s * (entry - intended)),
+      vix_at_entry: r4(R(12, 16)), reason: 'sample trade - not real', ...extra };
+  }
+  for (const day of days) {
+    const n = Math.floor(R(0, 4.3));
+    for (let k = 0; k < n; k++) {
+      const si = Math.floor(rnd() * 7), [sym, base] = pick(syms), side = rnd() < .5 ? 'LONG' : 'SHORT';
+      const t = mk(day, si, sym, side, base, tilt[si]);
+      trades.push(t);
+      signals.push({ date: day, time: t.signal_time, mode: 'paper', setup: t.setup, version: '1.0', symbol: sym, side, ref_price: t.intended_price, stop: t.stop, target: t.target, status: 'taken', detail: `qty ${t.qty}`, reason: t.reason });
+    }
+    if (rnd() < .35) {
+      const [a, pa] = pick(syms), [b, pb] = pick(syms.filter(x => x[0] !== a)), pid = `PR1000${id++}`;
+      const l = mk(day, 7, a, 'LONG', pa, tilt[7], { pair_id: pid, target: '', reason: 'sample pair - not real' });
+      const s2 = mk(day, 7, b, 'SHORT', pb, tilt[7], { pair_id: pid, target: '', reason: 'sample pair - not real', entry_time: l.entry_time, exit_time: l.exit_time, exit_reason: l.exit_reason });
+      for (const x of [l, s2]) { x.r_net = r4(x.r_net / 2); x.net_pnl = r4(x.net_pnl / 2); }
+      const comb = l.r_net + s2.r_net, why = comb >= 1.2 ? 'spread_target' : comb <= -0.8 ? 'spread_stop' : 'time';
+      l.exit_reason = s2.exit_reason = why;
+      trades.push(l, s2);
+    }
+    if (rnd() < .3) {
+      const si = Math.floor(rnd() * 7), [sym, base] = pick(syms), side = rnd() < .5 ? 'LONG' : 'SHORT';
+      const t = mk(day, si, sym, side, base, tilt[si], { skip_reason: pick(['max open positions reached', 'cost 0.19R above the 0.15R limit', 'sector limit reached']) });
+      shadow.push(t);
+      signals.push({ date: day, time: t.signal_time, mode: 'paper', setup: t.setup, version: '1.0', symbol: sym, side, ref_price: t.intended_price, stop: t.stop, target: t.target, status: 'skipped', detail: t.skip_reason, reason: t.reason });
+    }
+  }
+  const files = {
+    'config/settings.yaml': `mode: paper\ncapital: 500000\nsetups:\n${setups.map(s => `  ${s}: {enabled: true, version: "1.0"}`).join('\n')}\n`,
+    'journal/trades.csv': toCSV(TRADE_FIELDS, trades),
+    'journal/shadow_trades.csv': toCSV([...TRADE_FIELDS, 'skip_reason'], shadow),
+    'journal/signals.csv': toCSV(['date', 'time', 'mode', 'setup', 'version', 'symbol', 'side', 'ref_price', 'stop', 'target', 'status', 'detail', 'reason'], signals),
+    'journal/kill_state.json': '{"killed": {}, "eligible_live": {}}',
+    'journal/latest_review.md': '# Sample review\n\nThis is sample data. Your real review appears here after each session.\n',
+  };
+  const today = istToday(), now = istNow(), upd = `${today}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
+  files['journal/status.json'] = JSON.stringify({ updated: upd, date: today, mode: 'paper', state: 'running', note: '', ticks: 182340, day_realized: 1840.5, day_unrealized: 960.2, halted: '',
+    open_positions: [
+      { setup: setups[0], symbol: 'INFY', side: 'LONG', state: 'open', qty: 310, entry_price: 1618.4, entry_time: '10:42:10', stop: 1610.35, target: 1634.5, ltp: 1622.1, unrealized: 1147, risk_amount: 2500, r_open: .46 },
+      { setup: setups[3], symbol: 'TATASTEEL', side: 'SHORT', state: 'open', qty: 1890, entry_price: 157.9, entry_time: '11:05:31', stop: 159.2, target: 155.3, ltp: 158.0, unrealized: -189, risk_amount: 2500, r_open: -.08 }] });
+  for (const d of days.slice(-12)) {
+    const lines = [`08:35:02 INFO    algo: Events ${d}: news=4 results_today=2 results_soon=6 ban=3 blocks=1 rebalance=0 skip=0`, '08:58:00 INFO    algo.broker.angel: Feed connected'];
+    for (const t of trades.filter(x => x.date === d)) {
+      lines.push(`${t.entry_time} INFO    algo.engine: ENTRY ${t.setup} ${t.side} ${t.symbol} x${t.qty} ref ${t.intended_price} stop ${t.stop} target ${t.target} | ${t.reason}`);
+      lines.push(`${t.exit_time} INFO    algo.engine: CLOSED ${t.setup} ${t.side} ${t.symbol} @ ${t.exit_price} (${t.exit_reason}) net ${Math.round(t.net_pnl)} = ${(+t.r_net).toFixed(2)}R`);
+    }
+    lines.push('12:00:00 INFO    algo: Status: 98120 ticks received, 0 open positions', '14:10:05 WARNING algo.data.nse: NSE announcements slow - using BSE', '15:00:00 WARNING algo.engine: FLATTEN ALL: square_off', `15:35:00 INFO    algo: Day summary ${d}: sample data`);
+    files[`logs/engine_${d}.log`] = lines.sort().join('\n') + '\n';
+  }
+  files['logs/cron.log'] = days.slice(-5).map(d => `=== ${d} 08:35:01 start\n=== ${d} 15:36:12 done`).join('\n') + '\n';
+  return new MemorySource(files, { date: new Date().toISOString(), message: 'sample data' });
+}
+
+/* ---------- model ---------- */
+function mkTrade(r) {
+  const t = { date: r.date, mode: r.mode || 'paper', setup: r.setup, version: r.version || '', symbol: r.symbol, side: r.side, pair: r.pair_id || '',
+    signalTime: r.signal_time, intended: num(r.intended_price), entryTime: r.entry_time, entry: num(r.entry_price), qty: num(r.qty),
+    stop: num(r.stop), target: num(r.target), exitTime: r.exit_time, exit: num(r.exit_price), exitReason: r.exit_reason,
+    gross: num(r.gross_pnl) || 0, costs: num(r.costs) || 0, net: num(r.net_pnl) || 0, risk: num(r.risk_amount), r: num(r.r_net) || 0,
+    slip: num(r.slippage_entry), reason: r.reason || '', skip: r.skip_reason || '', legs: null };
+  finish(t);
+  return t;
+}
+function finish(t) {
+  if (t.legs) { t.rr = null; t.stopPct = null; }
+  else {
+    const risk = t.entry != null && t.stop != null ? Math.abs(t.entry - t.stop) : null;
+    t.rr = risk && t.target != null ? Math.abs(t.target - t.entry) / risk : null;
+    t.stopPct = risk && t.entry ? risk / t.entry * 100 : null;
+  }
+  const a = mins(t.entryTime), b = mins(t.exitTime);
+  t.hold = a != null && b != null ? b - a : null;
+  t.key = `${t.date} ${t.exitTime || ''} ${t.entryTime || ''}`;
+}
+function mergePairs(rows) {
+  const out = [], pairs = new Map();
+  for (const t of rows) {
+    if (!t.pair) { out.push(t); continue; }
+    const k = `${t.date}|${t.pair}`;
+    if (!pairs.has(k)) pairs.set(k, []);
+    pairs.get(k).push(t);
+  }
+  for (const legs of pairs.values()) {
+    const f = legs[0], m = { ...f, legs, side: 'PAIR', symbol: legs.map(l => l.symbol).join(' / '),
+      net: sum(legs, l => l.net), gross: sum(legs, l => l.gross), costs: sum(legs, l => l.costs), r: sum(legs, l => l.r),
+      entryTime: legs.map(l => l.entryTime).sort()[0], exitTime: legs.map(l => l.exitTime).sort().at(-1),
+      exitReason: legs[legs.length - 1].exitReason, entry: null, stop: null, target: null, exit: null, qty: null };
+    finish(m);
+    out.push(m);
+  }
+  return out.sort((a, b) => a.key < b.key ? -1 : a.key > b.key ? 1 : 0);
+}
+function stats(ts) {
+  const n = ts.length, wins = ts.filter(t => t.r > 0), losses = ts.filter(t => t.r <= 0);
+  const sw = sum(wins, t => t.r), sl = sum(losses, t => t.r), rs = ts.map(t => t.r).sort((a, b) => a - b);
+  const ex5 = n > 5 ? rs.slice(0, -5) : [];
+  return { n, wins: wins.length, losses: losses.length, win: n ? wins.length / n : 0, avg: n ? sum(ts, t => t.r) / n : 0, total: sum(ts, t => t.r),
+    pf: sl < 0 ? sw / -sl : wins.length ? Infinity : 0, net: sum(ts, t => t.net), costs: sum(ts, t => t.costs), gross: sum(ts, t => t.gross),
+    avgWin: wins.length ? sw / wins.length : null, avgLoss: losses.length ? sl / losses.length : null,
+    best: n ? Math.max(...ts.map(t => t.r)) : null, worst: n ? Math.min(...ts.map(t => t.r)) : null,
+    avgEx5: ex5.length ? sum(ex5) / ex5.length : null,
+    avgRR: (a => a.length ? sum(a) / a.length : null)(ts.map(t => t.rr).filter(x => x != null)),
+    avgHold: (a => a.length ? sum(a) / a.length : null)(ts.map(t => t.hold).filter(x => x != null)) };
+}
+function verdict(s) {   // same checkpoints as tools/report.py
+  if (s.n < 30) return { text: `Collecting data: ${30 - s.n} more trades to the first check`, prog: s.n / 30, kind: 'run' };
+  if (s.n < 100) return s.avg < -0.2 ? { text: 'Below −0.2R at the first check: will be switched off', prog: 1, kind: 'bad' }
+    : { text: `Passed the first check. ${100 - s.n} more trades to the go-live check`, prog: s.n / 100, kind: 'run' };
+  const ok = s.avg >= 0.15 && s.pf >= 1.3 && (s.avgEx5 || 0) > 0;
+  return ok ? { text: 'Passed: eligible for live at 25% size', prog: 1, kind: 'good' } : { text: 'Failed the go-live check: keep on paper or drop', prog: 1, kind: 'bad' };
+}
+function build(raw, wantMode) {
+  const settings = yaml(raw.settings), tuning = yaml(raw.tuning), kill = json(raw.kill) || {};
+  const capital = +settings.capital || 500000;
+  const all = parseCSV(raw.trades).map(mkTrade);
+  const modes = [...new Set(all.map(t => t.mode))];
+  const mode = wantMode && modes.includes(wantMode) ? wantMode : modes.includes('live') && settings.mode === 'live' ? 'live' : modes.includes('paper') || !modes.length ? 'paper' : modes[0];
+  const trades = mergePairs(all.filter(t => t.mode === mode));
+  const shadow = mergePairs(parseCSV(raw.shadow).map(mkTrade).filter(t => t.mode === mode));
+  const signals = parseCSV(raw.signals).filter(s => (s.mode || 'paper') === mode);
+
+  const ids = new Set([...Object.keys(settings.setups || {}), ...trades.map(t => t.setup)]);
+  const setups = [...ids].sort().map(id => {
+    const base = (settings.setups || {})[id] || {}, tun = (tuning.setups || {})[id] || {};
+    const version = String(tun.version ?? base.version ?? '1.0');
+    let enabled = (tun.enabled ?? base.enabled) !== false;
+    const killed = (kill.killed || {})[id], elig = (kill.eligible_live || {})[id];
+    const isKilled = killed && String(killed.version) === version, isElig = elig && String(elig.version) === version;
+    if (isKilled) enabled = false;
+    const ts = trades.filter(t => t.setup === id), cur = ts.filter(t => !t.version || t.version === version);
+    const s = stats(ts), sc = stats(cur), v = verdict(sc);
+    let chip;
+    if (isKilled) chip = { cls: 'bad', text: '✕ Switched off' };
+    else if (isElig) chip = { cls: 'good', text: '✓ Eligible for live' };
+    else if (!enabled) chip = { cls: '', text: '○ Off' };
+    else chip = { cls: 'run', text: '● Running' };
+    return { id, ...setupName(id), version, enabled, killed: isKilled ? killed : null, eligible: isElig ? elig : null, trades: ts, s, sc, v, chip,
+      shadow: shadow.filter(t => t.setup === id), signals: signals.filter(x => x.setup === id) };
+  });
+
+  // capital by day and by trade
+  const byDay = new Map();
+  for (const t of trades) { if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
+  let eq = capital, peak = capital, maxDD = 0, maxDDpct = 0;
+  for (const t of trades) { eq += t.net; peak = Math.max(peak, eq); const dd = peak - eq; if (dd > maxDD) { maxDD = dd; maxDDpct = dd / peak * 100; } }
+  let run = capital;
+  const days = [...byDay.keys()].sort().map(d => {
+    const ts = byDay.get(d), s = stats(ts); run += s.net;
+    return { date: d, trades: ts, s, end: run };
+  });
+  return { raw, capital, mode, modes, trades, shadow, signals, setups, days, now: capital + sum(trades, t => t.net), maxDD, maxDDpct,
+    s: stats(trades), status: json(raw.status), logs: raw.logs || [], commit: raw.commit, review: raw.review, settingsMode: settings.mode || 'paper' };
+}
+
+/* ---------- charts (SVG, crosshair + tooltip, keyboard arrows) ---------- */
+function niceTicks(lo, hi, count = 4) {
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const raw = (hi - lo) / count, mag = 10 ** Math.floor(Math.log10(raw)), e = raw / mag;
+  const step = (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * mag;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+  for (let v = a; v <= b + step / 2; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function labelIdx(n, max) {   // evenly spaced tick labels, always the first and the last
+  const k = Math.max(2, Math.min(6, max, n));
+  if (n <= 1) return [0];
+  return [...new Set(Array.from({ length: k }, (_, j) => Math.round(j * (n - 1) / (k - 1))))];
+}
+function tipBox(host) { let t = host.querySelector('.tip'); if (!t) { t = h('div', { class: 'tip', hidden: true }); host.append(t); } return t; }
+function showTip(host, x, y, rows) {
+  const t = tipBox(host); t.textContent = '';
+  for (const r of rows) t.append(h('div', { class: r.cls || '' }, r.key ? h('span', { class: 'key', style: `background:${r.key}` }) : null, r.text));
+  t.hidden = false;
+  const W = host.clientWidth, tw = t.offsetWidth, th = t.offsetHeight;
+  let left = x + 12; if (left + tw > W) left = x - tw - 12; if (left < 0) left = Math.max(0, W - tw);
+  t.style.left = left + 'px'; t.style.top = Math.max(0, y - th / 2) + 'px';
+}
+const hideTip = host => { const t = host.querySelector('.tip'); if (t) t.hidden = true; };
+function chartFrame(host, draw) {
+  host.classList.add('chart');
+  let lastW = 0;
+  const go = () => { const w = host.clientWidth; if (w && w !== lastW) { lastW = w; host.querySelectorAll('svg,.tip').forEach(e => e.remove()); draw(w); } };
+  go(); if (!lastW) requestAnimationFrame(go);
+  new ResizeObserver(go).observe(host);
+  return host;
+}
+function lineChart({ points, base, baseLabel, height = 220, label }) {
+  const host = h('div');
+  return chartFrame(host, W => {
+    const H = height, m = { l: 58, r: 10, t: 10, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const ys = points.map(p => p.y).concat(base != null ? [base] : []);
+    let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.002 || 1; lo -= pad; hi += pad;
+    const ticks = niceTicks(lo, hi, 4); lo = ticks[0]; hi = ticks.at(-1);
+    const X = i => m.l + (points.length === 1 ? iw / 2 : i * iw / (points.length - 1)), Y = v => m.t + ih - (v - lo) / (hi - lo) * ih;
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': label });
+    for (const v of ticks) {
+      svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--grid)', 'stroke-width': 1 }));
+      svg.append(sv('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink2)', style: 'font-variant-numeric:tabular-nums' }, compact(v)));
+    }
+    if (base != null) {
+      svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(base), y2: Y(base), stroke: 'var(--axis)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }));
+      if (baseLabel) svg.append(sv('text', { x: W - m.r, y: Y(base) - 5, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink2)' }, baseLabel));
+    }
+    const lastI = points.length - 1;
+    for (const i of labelIdx(points.length, Math.floor(iw / 80)))
+      svg.append(sv('text', { x: X(i), y: H - 6, 'text-anchor': i === 0 && lastI ? 'start' : i === lastI && lastI ? 'end' : 'middle', 'font-size': 11, fill: 'var(--ink2)' }, points[i].x));
+    svg.append(sv('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--series)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const last = points.length - 1;
+    svg.append(sv('circle', { cx: X(last), cy: Y(points[last].y), r: 4, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2 }));
+    const cross = sv('line', { y1: m.t, y2: m.t + ih, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' });
+    const dot = sv('circle', { r: 4.5, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' });
+    svg.append(cross, dot);
+    let cur = null;
+    const show = i => {
+      cur = Math.max(0, Math.min(last, i)); const p = points[cur];
+      cross.setAttribute('x1', X(cur)); cross.setAttribute('x2', X(cur)); cross.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', X(cur)); dot.setAttribute('cy', Y(p.y)); dot.setAttribute('visibility', 'visible');
+      const scale = host.clientWidth / W;
+      showTip(host, X(cur) * scale, Y(p.y) * scale, p.tip);
+    };
+    const hide = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip(host); cur = null; };
+    const hit = sv('rect', { x: m.l - 6, y: 0, width: iw + 12, height: H, fill: 'transparent' });
+    svg.append(hit);
+    const fromEvt = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width; return Math.round((x - m.l) / (iw / Math.max(1, last))); };
+    hit.addEventListener('pointermove', e => show(fromEvt(e)));
+    hit.addEventListener('pointerdown', e => show(fromEvt(e)));
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+    svg.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur ?? last) + (e.key === 'ArrowRight' ? 1 : -1)); }
+      if (e.key === 'Escape') hide();
+    });
+    svg.addEventListener('focus', () => show(cur ?? last));
+    svg.addEventListener('blur', hide);
+    host.prepend(svg);
+  });
+}
+function barChart({ bars, height = 170, label }) {
+  const host = h('div');
+  return chartFrame(host, W => {
+    const H = height, m = { l: 58, r: 10, t: 8, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const vs = bars.map(b => b.v); let lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
+    const ticks = niceTicks(lo, hi, 4); lo = ticks[0]; hi = ticks.at(-1);
+    const Y = v => m.t + ih - (v - lo) / (hi - lo) * ih, slot = iw / bars.length, bw = Math.max(2, Math.min(28, slot - 2));
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': label });
+    for (const v of ticks) {
+      svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: v === 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.append(sv('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink2)' }, compact(v)));
+    }
+    const labels = new Set(labelIdx(bars.length, Math.floor(iw / 80)));
+    const rects = [];
+    bars.forEach((b, i) => {
+      const cx = m.l + slot * (i + .5), y0 = Y(0), y1 = Y(b.v), up = b.v >= 0, hgt = Math.abs(y1 - y0), r = Math.min(4, hgt, bw / 2), x = cx - bw / 2;
+      const d = hgt < 0.5 ? '' : up
+        ? `M${x},${y0}V${y1 + r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 + r}V${y0}Z`
+        : `M${x},${y0}V${y1 - r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 - r}V${y0}Z`;
+      const p = sv('path', { d, fill: up ? 'var(--bar-up)' : 'var(--bar-down)' });
+      rects.push(p); svg.append(p);
+      if (labels.has(i))
+        svg.append(sv('text', { x: cx, y: H - 6, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink2)' }, b.x));
+    });
+    let cur = null;
+    const show = i => {
+      cur = Math.max(0, Math.min(bars.length - 1, i));
+      rects.forEach((r, k) => r.setAttribute('opacity', k === cur ? 1 : .45));
+      const scale = host.clientWidth / W, b = bars[cur];
+      showTip(host, (m.l + slot * (cur + .5)) * scale, Y(b.v) * scale, b.tip);
+    };
+    const hide = () => { rects.forEach(r => r.setAttribute('opacity', 1)); hideTip(host); cur = null; };
+    const hit = sv('rect', { x: m.l, y: 0, width: iw, height: H, fill: 'transparent' });
+    svg.append(hit);
+    const fromEvt = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width; return Math.floor((x - m.l) / slot); };
+    hit.addEventListener('pointermove', e => show(fromEvt(e)));
+    hit.addEventListener('pointerdown', e => show(fromEvt(e)));
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+    svg.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur ?? bars.length - 1) + (e.key === 'ArrowRight' ? 1 : -1)); } if (e.key === 'Escape') hide(); });
+    svg.addEventListener('focus', () => show(cur ?? bars.length - 1));
+    svg.addEventListener('blur', hide);
+    host.prepend(svg);
+  });
+}
+
+/* ---------- pieces ---------- */
+const kpi = (l, v, s, c) => h('div', { class: 'kpi' }, h('div', { class: 'l', text: l }), h('div', { class: 'v ' + (c || ''), text: v }), s ? h('div', { class: 's', text: s }) : null);
+const pfText = pf => pf === Infinity ? '∞' : pf ? pf.toFixed(2) : '—';
+function equityPoints(M) {
+  if (!M.days.length) return null;
+  const first = M.days[0].date;
+  const pts = [{ x: 'Start', y: M.capital, tip: [{ text: inr(M.capital), cls: 'tv' }, { text: `Starting capital, before ${dshort(first)}`, cls: 'tl' }] }];
+  for (const d of M.days) pts.push({ x: dshort(d.date), y: d.end, tip: [
+    { text: inr(d.end), cls: 'tv', key: 'var(--series)' }, { text: dlong(d.date), cls: 'tl' },
+    { text: `Day ${sinr(d.s.net)} · ${d.s.n} trade${d.s.n === 1 ? '' : 's'} · ${fr(d.s.total)}`, cls: 'tl' },
+    { text: `${pct((d.end - M.capital) / M.capital * 100, 2)} since start`, cls: 'tl' }] });
+  return pts;
+}
+function cumPoints(ts) {
+  let c = 0;
+  return [{ x: 'Start', y: 0, tip: [{ text: '₹0', cls: 'tv' }, { text: 'Before the first trade', cls: 'tl' }] }]
+    .concat(ts.map((t, i) => { c += t.net; return { x: dshort(t.date), y: c, tip: [
+      { text: sinr(c), cls: 'tv', key: 'var(--series)' }, { text: `Trade ${i + 1}: ${t.symbol} ${t.side}, ${dshort(t.date)}`, cls: 'tl' },
+      { text: `${sinr(t.net)} · ${fr(t.r)} · ${exitName(t.exitReason)}`, cls: 'tl' }] }; }));
+}
+function dayBars(days) {
+  return days.map(d => ({ x: dshort(d.date), v: d.s.net, tip: [
+    { text: sinr(d.s.net), cls: 'tv ' + cls(d.s.net) }, { text: dlong(d.date), cls: 'tl' },
+    { text: `${d.s.n} trade${d.s.n === 1 ? '' : 's'}, ${d.s.wins} won · ${fr(d.s.total)}`, cls: 'tl' }] }));
+}
+const field = (l, v, c) => h('div', null, h('div', { class: 'l', text: l }), h('div', { class: 'v ' + (c || ''), text: v }));
+function tradeCard(t, M, { showSetup = true, would = false } = {}) {
+  const st = setupName(t.setup);
+  const rr = t.rr != null ? `1 : ${t.rr.toFixed(1)}` : t.legs ? 'Spread' : '—';
+  const sum1 = h('summary', null,
+    h('div', { class: 'tr1' }, h('span', { class: 'sym', text: t.symbol }), h('span', { class: 'side ' + t.side, text: t.side }),
+      h('span', { class: 'pnl ' + cls(t.net), text: (would ? 'would ' : '') + sinr(t.net) })),
+    h('div', { class: 'tr2' }, h('span', { text: [showSetup ? (st.code ? st.code + ' ' : '') + st.name : null, dshort(t.date), `${hm(t.entryTime)} → ${hm(t.exitTime)}`].filter(Boolean).join(' · ') }),
+      h('span', { class: 'r ' + cls(t.r), text: fr(t.r) })),
+    t.legs ? h('div', { class: 'tr3' }, field('Legs', String(t.legs.length)), field('Risk', inr(t.risk)), field('Exit', exitName(t.exitReason)), field('Charges', inr(t.costs)))
+      : h('div', { class: 'tr3' }, field('Entry', px(t.entry)), field('Stop', px(t.stop)), field('Target', px(t.target)), field('Exit', px(t.exit))),
+    t.legs ? null : h('div', { class: 'tr3' }, field('Qty', qty(t.qty)), field('Risk', inr(t.risk)), field('R:R', rr), field('Result', exitName(t.exitReason))));
+  const dl = h('dl', { class: 'dl' });
+  const add = (k, v, c) => dl.append(h('dt', { text: k }), h('dd', { class: c || '', text: v }));
+  if (would) add('Skipped because', t.skip || '—');
+  add('Strategy', `${st.code ? st.code + ' · ' : ''}${st.name} (v${t.version || '?'})`);
+  add('Date', dlong(t.date));
+  if (!t.legs) {
+    add('Signal', `${hm(t.signalTime)} at ${px(t.intended)}`);
+    add('Entry', `${t.entryTime || '—'} at ${px(t.entry)}${t.slip ? ` (slippage ${px(t.slip)})` : ''}`);
+    add('Stop loss', `${px(t.stop)}${t.stopPct != null ? ` (${t.stopPct.toFixed(2)}% away)` : ''}`);
+    add('Target', t.target != null ? `${px(t.target)} · planned R:R ${rr}` : '—');
+    add('Exit', `${t.exitTime || '—'} at ${px(t.exit)} · ${exitName(t.exitReason)}`);
+    add('Quantity', `${qty(t.qty)} shares · ${inr((t.entry || 0) * (t.qty || 0))} position`);
+  } else {
+    add('Entry → exit', `${t.entryTime} → ${t.exitTime} · ${exitName(t.exitReason)}`);
+  }
+  add('Risk planned', `${inr(t.risk)} (1R)`);
+  add('Gross P&L', sinr(t.gross), cls(t.gross));
+  add('Charges', inr(t.costs, 2));
+  add('Net P&L', `${sinr(t.net)} · ${fr(t.r)}`, cls(t.net));
+  if (t.hold != null) add('Held', `${Math.round(t.hold)} min`);
+  if (t.reason) add('Why', t.reason);
+  const d = h('details', { class: 'trade' }, sum1, dl);
+  if (t.legs) {
+    const tb = h('tbody');
+    for (const l of t.legs) tb.append(h('tr', null, h('td', { text: l.symbol }), h('td', { text: l.side }), h('td', { class: 'n', text: qty(l.qty) }),
+      h('td', { class: 'n', text: px(l.entry) }), h('td', { class: 'n', text: px(l.stop) }), h('td', { class: 'n', text: px(l.exit) }), h('td', { class: 'n ' + cls(l.net), text: sinr(l.net) })));
+    d.append(h('div', { class: 'scroll', style: 'padding:0 12px 10px' }, h('table', null, h('thead', null, h('tr', null,
+      ['Leg', 'Side'].map(x => h('th', { text: x })), ['Qty', 'Entry', 'Safety stop', 'Exit', 'Net'].map(x => h('th', { class: 'n', text: x })))), tb)));
+  }
+  return d;
+}
+function tradeList(ts, M, opts = {}) {
+  const box = h('div', { class: 'trades' });
+  if (!ts.length) { box.append(h('div', { class: 'card empty', text: opts.empty || 'No trades yet.' })); return box; }
+  const sorted = [...ts].sort((a, b) => a.key < b.key ? 1 : -1);
+  let shown = 0;
+  const more = h('button', { class: 'btn ghost more' });
+  const page = () => {
+    for (const t of sorted.slice(shown, shown + 50)) box.insertBefore(tradeCard(t, M, opts), more);
+    shown += 50;
+    more.textContent = `Show more (${sorted.length - shown} left)`;
+    more.hidden = shown >= sorted.length;
+  };
+  more.addEventListener('click', page);
+  box.append(more);
+  page();
+  return box;
+}
+function liveCard(M) {
+  const st = M.status;
+  if (!st) return h('div', { class: 'card notice' }, h('h2', { text: 'Today' }), h('div', { class: 'muted', text: 'No session has run yet. The server starts at 8:35 AM on weekdays and the page fills in once trades happen.' }));
+  const today = istToday(), now = istNow();
+  const upd = new Date(st.updated.length <= 19 ? st.updated : st.updated.slice(0, 19)), ago = Math.round((now - upd) / 60000);
+  const open = st.open_positions || [];
+  let head, kind = '';
+  if (st.date !== today) head = [h('span', { class: 'live-dot off' }), 'Not running now. The server starts at 8:35 AM on weekdays.'];
+  else if (st.state === 'running' && ago > 25) { head = [h('span', { class: 'live-dot off' }), `No update for ${ago} min: the server may have stopped. Check Logs.`]; kind = 'bad'; }
+  else if (st.state === 'running') head = [h('span', { class: 'live-dot' }), `Running · updated ${hm(st.updated.slice(11))}`];
+  else if (st.state === 'finished') head = [h('span', { class: 'live-dot off' }), `Session finished${st.note ? ': ' + st.note : ''}`];
+  else head = [h('span', { class: 'live-dot off' }), st.state];
+  const isToday = st.date === today;
+  if (!isToday && st.state !== 'finished' && open.length) { head = [h('span', { class: 'live-dot off' }), `The ${dlong(st.date)} session stopped with ${open.length} position${open.length === 1 ? '' : 's'} open. Check Logs and the Angel app.`]; kind = 'bad'; }
+  const c = h('div', { class: 'card notice ' + (kind || (st.state === 'running' && isToday ? 'ok' : '')) },
+    h('h2', null, isToday ? 'Today ' : 'Last session ', h('span', { class: 'muted', text: '· ' + dlong(st.date) })),
+    h('div', { class: 'small' }, ...head),
+    h('div', { class: 'kpis', style: 'margin-top:10px' },
+      kpi(isToday ? 'Closed today' : 'Closed that day', sinr(st.day_realized), null, cls(st.day_realized)),
+      isToday || open.length ? kpi('Open P&L', sinr(st.day_unrealized), `${open.length} open position${open.length === 1 ? '' : 's'}`, cls(st.day_unrealized)) : null));
+  if (st.halted) c.append(h('div', { class: 'small down', style: 'margin-top:8px', text: 'Halted: ' + st.halted }));
+  if (open.length) {
+    const list = h('div', { style: 'margin-top:10px' });
+    for (const p of open) {
+      const sn = setupName(p.setup || '');
+      list.append(h('div', { class: 'opos' },
+        h('div', { class: 'tr1' }, h('span', { class: 'sym', text: p.symbol }), h('span', { class: 'side ' + p.side, text: p.side }),
+          h('span', { class: 'muted small', text: sn.code || sn.name }),
+          h('span', { class: 'pnl ' + cls(p.unrealized), text: `${sinr(p.unrealized)} · ${fr(p.r_open)}` })),
+        h('div', { class: 'tr3' }, field('Qty @ entry', `${qty(p.qty)} @ ${px(p.entry_price)}`), field('Stop', px(p.stop)), field('Target', px(p.target)), field('Price now', px(p.ltp)))));
+    }
+    c.append(list);
+  }
+  return c;
+}
+
+/* ---------- views ---------- */
+function vOverview(M) {
+  const s = M.s, chg = M.now - M.capital, out = [];
+  out.push(liveCard(M));
+  out.push(h('div', { class: 'card' },
+    h('div', { class: 'muted small', text: `Capital (${M.mode})` }),
+    h('div', { class: 'hero' }, h('span', { class: 'big', text: inr(M.now) }),
+      h('span', { class: cls(chg), text: `${sinr(chg)} (${pct(chg / M.capital * 100, 2)})` }), h('span', { class: 'muted small', text: `from ${inr(M.capital)}` }))));
+  out.push(h('div', { class: 'kpis', style: 'margin-bottom:14px' },
+    kpi('Net P&L after charges', sinr(s.net), `charges ${inr(s.costs)}`, cls(s.net)),
+    kpi('Trades', String(s.n), `${s.wins} won · ${s.losses} lost`),
+    kpi('Win rate', s.n ? (s.win * 100).toFixed(0) + '%' : '—', s.n ? `avg win ${fr(s.avgWin)} · loss ${fr(s.avgLoss)}` : null),
+    kpi('Average per trade', fr(s.avg), `total ${fr(s.total)}`, cls(s.avg)),
+    kpi('Profit factor', pfText(s.pf), 'R won ÷ R lost'),
+    kpi('Max drawdown', M.maxDD ? '−' + inr(M.maxDD) : '₹0', M.maxDD ? `${M.maxDDpct.toFixed(2)}% from the peak` : 'no drawdown yet', M.maxDD ? 'down' : ''),
+    kpi('Best day', M.days.length ? sinr(Math.max(...M.days.map(d => d.s.net))) : '—', null, 'up'),
+    kpi('Worst day', M.days.length ? sinr(Math.min(...M.days.map(d => d.s.net))) : '—', null, M.days.length && Math.min(...M.days.map(d => d.s.net)) < 0 ? 'down' : '')));
+  const pts = equityPoints(M);
+  out.push(h('div', { class: 'grid2' },
+    h('div', { class: 'card' }, h('h2', null, 'Capital ', h('span', { class: 'muted', text: '· end of each trading day' })),
+      pts ? lineChart({ points: pts, base: M.capital, baseLabel: 'start ' + compact(M.capital), label: `Capital by day, now ${inr(M.now)}` }) : h('div', { class: 'empty', text: 'The line starts after the first closed trade.' })),
+    h('div', { class: 'card' }, h('h2', null, 'Daily P&L ', h('span', { class: 'muted', text: '· after charges' })),
+      M.days.length ? [barChart({ bars: dayBars(M.days), label: 'Net profit or loss per day' }),
+        h('div', { class: 'legend' }, h('span', null, h('i', { style: 'background:var(--bar-up)' }), 'Profit'), h('span', null, h('i', { style: 'background:var(--bar-down)' }), 'Loss'), h('a', { href: '#/days', text: 'Table →' }))]
+        : h('div', { class: 'empty', text: 'No trading days yet.' }))));
+  out.push(h('h2', { style: 'font-size:16px;margin:6px 0 10px', text: 'Strategies' }));
+  out.push(h('div', { class: 'strats', style: 'margin-bottom:14px' }, M.setups.map(st => stratCard(st))));
+  const recent = [...M.trades].sort((a, b) => a.key < b.key ? 1 : -1).slice(0, 5);
+  out.push(h('div', { style: 'display:flex;align-items:baseline;margin:6px 0 10px' }, h('h2', { style: 'font-size:16px;margin:0', text: 'Latest trades' }), h('span', { class: 'spacer' }), h('a', { href: '#/trades', text: 'All trades →' })));
+  out.push(tradeList(recent, M, { empty: 'No closed trades yet.' }));
+  return out;
+}
+function stratCard(st) {
+  const s = st.s;
+  return h('a', { class: 'strat', href: '#/s/' + encodeURIComponent(st.id) },
+    h('div', { class: 'top' }, st.code ? h('span', { class: 'code', text: st.code }) : null, h('span', { class: 'name', text: st.name }), h('span', { class: 'spacer' }),
+      h('span', { class: 'chip ' + st.chip.cls, text: st.chip.text })),
+    h('div', { class: 'nums' },
+      h('span', null, h('b', { text: String(s.n) }), ' trades'),
+      h('span', null, h('b', { text: s.n ? (s.win * 100).toFixed(0) + '%' : '—' }), ' won'),
+      h('span', null, 'avg ', h('b', { class: cls(s.avg), text: s.n ? fr(s.avg) : '—' })),
+      h('span', null, h('b', { class: cls(s.net), text: s.n ? sinr(s.net) : '₹0' }))),
+    h('div', { class: 'small muted', style: 'margin-top:4px', text: st.killed ? `Switched off ${dshort(st.killed.date)}: ${st.killed.reason}` : `v${st.version} · ${st.v.text}` }),
+    h('div', { class: 'prog' }, h('i', { style: `width:${Math.round(Math.min(1, st.v.prog) * 100)}%` })));
+}
+function vStrategy(M, id) {
+  const st = M.setups.find(x => x.id === id);
+  if (!st) return [h('a', { class: 'back', href: '#/', text: '← Overview' }), h('div', { class: 'card empty', text: 'Strategy not found.' })];
+  const s = st.s, ts = [...st.trades].sort((a, b) => a.key < b.key ? -1 : 1);
+  const out = [h('a', { class: 'back', href: '#/', text: '← Overview' }),
+    h('div', { class: 'title' }, h('h2', { text: (st.code ? st.code + ' · ' : '') + st.name }), h('span', { class: 'chip', text: 'v' + st.version }), h('span', { class: 'chip ' + st.chip.cls, text: st.chip.text })),
+    h('div', { class: 'muted small', style: 'margin-bottom:12px', text: st.killed ? `Switched off on ${dlong(st.killed.date)} after ${st.killed.n} trades (avg ${fr(st.killed.avg_r)}): ${st.killed.reason}` : st.v.text })];
+  out.push(h('div', { class: 'kpis', style: 'margin-bottom:14px' },
+    kpi('Net P&L', sinr(s.net), `charges ${inr(s.costs)}`, cls(s.net)),
+    kpi('Trades', String(s.n), `${s.wins} won · ${s.losses} lost`),
+    kpi('Win rate', s.n ? (s.win * 100).toFixed(0) + '%' : '—'),
+    kpi('Average per trade', fr(s.avg), `total ${fr(s.total)}`, cls(s.avg)),
+    kpi('Profit factor', pfText(s.pf)),
+    kpi('Avg win / loss', s.n ? `${fr(s.avgWin)} / ${fr(s.avgLoss)}` : '—'),
+    kpi('Planned R:R', s.avgRR != null ? `1 : ${s.avgRR.toFixed(1)}` : '—', 'average at entry'),
+    kpi('Avg time held', s.avgHold != null ? `${Math.round(s.avgHold)} min` : '—')));
+  out.push(h('div', { class: 'grid2' },
+    h('div', { class: 'card' }, h('h2', null, 'Cumulative P&L ', h('span', { class: 'muted', text: '· after each trade' })),
+      ts.length ? lineChart({ points: cumPoints(ts), base: 0, label: `Cumulative profit for ${st.name}` }) : h('div', { class: 'empty', text: 'No trades yet.' })),
+    exitTable(ts)));
+  out.push(h('h2', { style: 'font-size:16px;margin:6px 0 10px', text: `Trades (${ts.length})` }));
+  out.push(tradeList(ts, M, { showSetup: false, empty: 'No trades for this strategy yet.' }));
+  if (st.shadow.length) {
+    out.push(h('h2', { style: 'font-size:16px;margin:18px 0 4px', text: `Skipped signals (${st.shadow.length})` }));
+    out.push(h('div', { class: 'sumline', text: `What would have happened: ${sinr(sum(st.shadow, t => t.net))}, ${fr(sum(st.shadow, t => t.r))} in total. No orders were sent.` }));
+    out.push(tradeList(st.shadow, M, { showSetup: false, would: true }));
+  }
+  return out;
+}
+function exitTable(ts) {
+  const g = new Map();
+  for (const t of ts) { const k = t.exitReason || '—'; if (!g.has(k)) g.set(k, []); g.get(k).push(t); }
+  const tb = h('tbody');
+  for (const [k, a] of [...g.entries()].sort((x, y) => y[1].length - x[1].length)) {
+    const s = stats(a);
+    tb.append(h('tr', null, h('td', { text: exitName(k) }), h('td', { class: 'n', text: String(s.n) }), h('td', { class: 'n ' + cls(s.avg), text: fr(s.avg) }), h('td', { class: 'n ' + cls(s.net), text: sinr(s.net) })));
+  }
+  return h('div', { class: 'card' }, h('h2', { text: 'How trades ended' }),
+    ts.length ? h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', { text: 'Exit' }), ['Trades', 'Avg R', 'Net'].map(x => h('th', { class: 'n', text: x })))), tb)) : h('div', { class: 'empty', text: '—' }));
+}
+const UI = { setup: '', side: '', result: '', period: '' };
+function vTrades(M) {
+  const sel = (key, opts) => { const e = h('select', { 'aria-label': key, onchange: () => { UI[key] = e.value; render(); } }, opts.map(([v, l]) => h('option', { value: v, text: l }))); e.value = UI[key]; return e; };
+  const f = h('div', { class: 'filters' },
+    sel('setup', [['', 'All strategies'], ...M.setups.map(s => [s.id, (s.code ? s.code + ' · ' : '') + s.name])]),
+    sel('result', [['', 'Wins and losses'], ['win', 'Wins'], ['loss', 'Losses']]),
+    sel('side', [['', 'Long and short'], ['LONG', 'Long'], ['SHORT', 'Short'], ['PAIR', 'Pairs']]),
+    sel('period', [['', 'All time'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days']]));
+  const cut = UI.period ? new Date(Date.now() - +UI.period * 864e5).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : '';
+  const ts = M.trades.filter(t => (!UI.setup || t.setup === UI.setup) && (!UI.side || t.side === UI.side) && (!UI.result || (UI.result === 'win' ? t.r > 0 : t.r <= 0)) && (!cut || t.date >= cut));
+  const s = stats(ts);
+  return [f, h('div', { class: 'sumline', text: `${s.n} trades · ${s.n ? (s.win * 100).toFixed(0) : 0}% won · avg ${fr(s.avg)} · net ${sinr(s.net)} · charges ${inr(s.costs)}` }),
+    tradeList(ts, M, { empty: 'No trades match.' })];
+}
+function vDays(M) {
+  if (!M.days.length) return [h('div', { class: 'card empty', text: 'No trading days yet.' })];
+  const tb = h('tbody');
+  for (const d of [...M.days].reverse()) tb.append(h('tr', { class: 'click', tabindex: 0, onclick: () => location.hash = '#/day/' + d.date, onkeydown: e => { if (e.key === 'Enter') location.hash = '#/day/' + d.date; } },
+    h('td', { text: dlong(d.date) }), h('td', { class: 'n', text: String(d.s.n) }), h('td', { class: 'n', text: String(d.s.wins) }),
+    h('td', { class: 'n ' + cls(d.s.net), text: sinr(d.s.net) }), h('td', { class: 'n ' + cls(d.s.total), text: fr(d.s.total) }),
+    h('td', { class: 'n', text: inr(d.s.costs) }), h('td', { class: 'n', text: inr(d.end) })));
+  return [h('div', { class: 'card' }, h('h2', null, 'Every trading day ', h('span', { class: 'muted', text: '· tap a day for its trades and log' })),
+    h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', { text: 'Date' }), ['Trades', 'Won', 'Net P&L', 'R', 'Charges', 'Capital'].map(x => h('th', { class: 'n', text: x })))), tb)))];
+}
+function vDay(M, date) {
+  const d = M.days.find(x => x.date === date), ts = d ? d.trades : [];
+  const log = M.logs.find(l => l.name === `engine_${date}.log`);
+  const out = [h('a', { class: 'back', href: '#/days', text: '← Days' }), h('div', { class: 'title' }, h('h2', { text: dlong(date) }))];
+  if (d) out.push(h('div', { class: 'kpis', style: 'margin:8px 0 14px' }, kpi('Net P&L', sinr(d.s.net), `charges ${inr(d.s.costs)}`, cls(d.s.net)), kpi('Trades', String(d.s.n), `${d.s.wins} won`), kpi('Total R', fr(d.s.total), null, cls(d.s.total)), kpi('Capital at close', inr(d.end))));
+  if (log) out.push(h('p', null, h('a', { href: '#/log/' + encodeURIComponent(log.name), text: 'Open this day’s log →' })));
+  out.push(tradeList(ts, M, { empty: 'No trades that day.' }));
+  const sk = M.shadow.filter(t => t.date === date);
+  if (sk.length) { out.push(h('h2', { style: 'font-size:16px;margin:18px 0 10px', text: `Skipped signals (${sk.length})` })); out.push(tradeList(sk, M, { would: true })); }
+  return out;
+}
+function vSkipped(M) {
+  const out = [];
+  const g = new Map();
+  for (const t of M.shadow) { const k = t.skip || '—'; if (!g.has(k)) g.set(k, []); g.get(k).push(t); }
+  const tb = h('tbody');
+  for (const [k, a] of [...g.entries()].sort((x, y) => y[1].length - x[1].length)) {
+    const s = stats(a);
+    tb.append(h('tr', null, h('td', { text: k }), h('td', { class: 'n', text: String(s.n) }), h('td', { class: 'n ' + cls(s.avg), text: fr(s.avg) }), h('td', { class: 'n ' + cls(s.net), text: sinr(s.net) })));
+  }
+  const taken = M.signals.filter(x => x.status === 'taken').length, skipped = M.signals.length - taken;
+  out.push(h('div', { class: 'card' }, h('h2', { text: 'Signals that were not traded' }),
+    h('div', { class: 'small muted', style: 'margin-bottom:8px', text: `${M.signals.length} signals: ${taken} traded, ${skipped} skipped. For skipped ones the system tracks what would have happened, so the filters can be judged.` }),
+    M.shadow.length ? h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', { text: 'Reason skipped' }), ['Signals', 'Would avg', 'Would net'].map(x => h('th', { class: 'n', text: x })))), tb)) : h('div', { class: 'empty', text: 'Nothing skipped yet.' })));
+  if (M.shadow.length) out.push(tradeList(M.shadow, M, { would: true }));
+  const other = M.signals.filter(x => x.status !== 'taken');
+  if (other.length) {
+    const t2 = h('tbody');
+    for (const x of [...other].reverse().slice(0, 300)) t2.append(h('tr', null, h('td', { text: `${dshort(x.date)} ${hm(x.time)}` }), h('td', { text: (setupName(x.setup).code || setupName(x.setup).name) }),
+      h('td', { text: x.symbol }), h('td', { text: x.side }), h('td', { class: 'n', text: px(num(x.ref_price)) }), h('td', { class: 'n', text: px(num(x.stop)) }), h('td', { class: 'n', text: px(num(x.target)) }), h('td', { text: x.detail })));
+    out.push(h('div', { class: 'card', style: 'margin-top:14px' }, h('h2', null, 'Skipped signal log ', h('span', { class: 'muted', text: other.length > 300 ? '· latest 300' : '' })),
+      h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Setup', 'Symbol', 'Side'].map(x => h('th', { text: x })), ['Price', 'Stop', 'Target'].map(x => h('th', { class: 'n', text: x })), h('th', { text: 'Why' }))), t2))));
+  }
+  return out;
+}
+function vLogs(M) {
+  const engine = M.logs.filter(l => /^engine_\d{4}-\d\d-\d\d\.log$/.test(l.name)).sort((a, b) => a.name < b.name ? 1 : -1);
+  const others = M.logs.filter(l => !engine.includes(l));
+  const row = (l, label) => h('a', { class: 'strat', href: '#/log/' + encodeURIComponent(l.name) }, h('div', { class: 'top' }, h('span', { class: 'name', text: label }), h('span', { class: 'spacer' }), l.size ? h('span', { class: 'code', text: (l.size / 1024).toFixed(0) + ' KB' }) : null));
+  const out = [];
+  if (M.review) out.push(h('details', { class: 'card' }, h('summary', { style: 'cursor:pointer;font-weight:650', text: 'Latest automatic review (after the last session)' }), h('pre', { class: 'log', style: 'margin-top:10px', text: M.review })));
+  out.push(h('div', { class: 'strats' }, engine.map(l => row(l, 'Session ' + dlong(l.name.slice(7, 17)))), others.map(l => row(l, l.name === 'cron.log' ? 'Server schedule log (cron.log)' : l.name))));
+  if (!M.logs.length) out.push(h('div', { class: 'card empty', text: 'No logs yet. They appear after the first session.' }));
+  return out;
+}
+const LOGUI = { q: '', key: false };
+async function vLog(M, name) {
+  const out = [h('a', { class: 'back', href: '#/logs', text: '← Logs' }), h('div', { class: 'title' }, h('h2', { text: name }))];
+  const l = M.logs.find(x => x.name === name);
+  if (!l) return out.concat(h('div', { class: 'card empty', text: 'Log not found.' }));
+  const text = await STATE.src.text(l.path) || '';
+  const lines = text.split('\n');
+  const pre = h('pre', { class: 'log' });
+  const keyRe = /ENTRY|CLOSED|PAIR|WARNING|ERROR|CRITICAL|FLATTEN|NEWS|BLOCK DEAL|summary|halt/i;
+  const draw = () => {
+    pre.textContent = '';
+    const q = LOGUI.q.toLowerCase();
+    const sel = lines.filter(x => x && (!q || x.toLowerCase().includes(q)) && (!LOGUI.key || keyRe.test(x)));
+    for (const x of sel.slice(-4000)) pre.append(h('span', { class: /ERROR|CRITICAL/.test(x) ? 'e' : /WARNING/.test(x) ? 'w' : /ENTRY|CLOSED|PAIR/.test(x) ? 't' : '', text: x }));
+    cnt.textContent = `${sel.length} of ${lines.filter(Boolean).length} lines${sel.length > 4000 ? ' (last 4000 shown)' : ''}`;
+  };
+  const cnt = h('span', { class: 'muted small' });
+  const input = h('input', { type: 'search', placeholder: 'Search the log', value: LOGUI.q, oninput: e => { LOGUI.q = e.target.value; draw(); } });
+  const chk = h('label', { class: 'small', style: 'display:flex;align-items:center;gap:6px' }, h('input', { type: 'checkbox', onchange: e => { LOGUI.key = e.target.checked; draw(); } }), 'Trades and warnings only');
+  chk.querySelector('input').checked = LOGUI.key;
+  out.push(h('div', { class: 'filters' }, input, chk, cnt), h('div', { class: 'card' }, pre));
+  draw();
+  return out;
+}
+function vConnect(err) {
+  const cfg = loadCfg();
+  const repo = h('input', { type: 'text', value: cfg.repo || 'raghhav/intraday-algo', autocomplete: 'off', spellcheck: 'false' });
+  const tok = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: 'false' });
+  const remember = h('input', { type: 'checkbox', checked: true });
+  const msg = h('div', { class: 'small down' }, err || '');
+  const go = async () => {
+    msg.className = 'small muted'; msg.textContent = 'Checking…';
+    const src = new GitHubSource(repo.value.trim(), tok.value.trim() || cfg.token || '');
+    try { await src.check(); saveCfg({ repo: src.repo, token: src.token }, remember.checked); location.hash = '#/'; await reload(true); }
+    catch (e) { msg.className = 'small down'; msg.textContent = e.message; }
+  };
+  return [h('div', { class: 'card' },
+    h('h2', { text: 'Connect to your private repo' }),
+    h('p', { class: 'small muted', style: 'margin-top:0', text: 'This page is public, but it holds no trades. It reads them from your private repo with a read-only token that stays in this browser. Nobody without the token sees anything.' }),
+    h('div', { class: 'form' },
+      h('label', null, 'Repo', repo),
+      h('label', null, cfg.token ? 'Token (leave empty to keep the saved one)' : 'Read-only token', tok),
+      h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink)' }, remember, 'Remember on this device'),
+      h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn', onclick: go, text: 'Connect' }),
+        h('button', { class: 'btn ghost', onclick: () => { location.hash = '#/'; startDemo(); }, text: 'Show sample data' }),
+        cfg.token ? h('button', { class: 'btn ghost', onclick: () => { clearCfg(); location.reload(); }, text: 'Forget token' }) : null),
+      msg)),
+    h('div', { class: 'card' }, h('h2', { text: 'Making the token (once per device, about a minute)' }),
+      h('ol', { class: 'steps' },
+        h('li', null, 'Open ', h('a', { href: 'https://github.com/settings/personal-access-tokens/new', target: '_blank', rel: 'noopener', text: 'GitHub → new fine-grained token' }), '.'),
+        h('li', { text: 'Name it "dashboard" and choose the longest expiry offered.' }),
+        h('li', { text: 'Repository access: "Only select repositories", then pick intraday-algo.' }),
+        h('li', { text: 'Permissions → Repository permissions → Contents: Read-only. Leave everything else as it is.' }),
+        h('li', { text: 'Generate, copy it, and paste it above. Don’t paste it anywhere else, including chats.' })))];
+}
+
+/* ---------- state, routing ---------- */
+const STATE = { src: null, M: null, raw: null, demo: false, loadedAt: 0, mode: '' };
+const KEY = 'algo-dashboard';
+function loadCfg() { try { return JSON.parse(localStorage.getItem(KEY) || sessionStorage.getItem(KEY) || '{}'); } catch { return {}; } }
+function saveCfg(c, persist) { try { (persist ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); (persist ? sessionStorage : localStorage).removeItem(KEY); } catch { /* private mode */ } }
+function clearCfg() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
+async function fetchRaw(src) {
+  await src.check();
+  const T = p => src.text(p);
+  const [settings, tuning, trades, shadow, signals, kill, status, review, logs, commit] = await Promise.all([
+    T('config/settings.yaml'), T('config/tuning.yaml'), T('journal/trades.csv'), T('journal/shadow_trades.csv'), T('journal/signals.csv'),
+    T('journal/kill_state.json'), T('journal/status.json'), T('journal/latest_review.md'), src.list('logs').catch(() => []), src.lastCommit()]);
+  return { settings, tuning, trades, shadow, signals, kill, status, review, logs, commit };
+}
+async function reload(scrollTop) {
+  const app = $('#app');
+  app.classList.add('loading');
+  try {
+    STATE.raw = await fetchRaw(STATE.src);
+    STATE.M = build(STATE.raw, STATE.mode);
+    STATE.loadedAt = Date.now();
+    await render(scrollTop);
+  } catch (e) {
+    if (e instanceof AuthError) { location.hash = '#/connect'; app.textContent = ''; app.append(...vConnect(e.message)); }
+    else { app.textContent = ''; app.append(h('div', { class: 'card notice bad' }, h('h2', { text: 'Could not load the data' }), h('div', { text: e.message }), h('p', null, h('button', { class: 'btn', onclick: () => reload(), text: 'Try again' })))); }
+  } finally { app.classList.remove('loading'); }
+}
+function startDemo() { STATE.demo = true; STATE.src = demoFiles(); reload(true); }
+function header(M) {
+  const b = $('#modeBadge'); b.textContent = '';
+  if (STATE.demo) b.append(h('span', { class: 'badge demo', text: 'Sample data' }));
+  if (M) {
+    if (M.modes.length > 1) {
+      const s = h('select', { class: 'iconbtn', 'aria-label': 'Paper or live', onchange: e => { STATE.mode = e.target.value; STATE.M = build(STATE.raw, STATE.mode); render(); } }, M.modes.map(x => h('option', { value: x, text: x === 'live' ? 'Live' : 'Paper' })));
+      s.value = M.mode; b.append(' ', s);
+    } else b.append(' ', h('span', { class: 'badge ' + (M.mode === 'live' ? 'live' : ''), text: M.mode === 'live' ? 'Live' : 'Paper' }));
+  }
+  const r = (location.hash.replace(/^#\/?/, '').split('/')[0]) || '';
+  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.r === r || (r === 's' && a.dataset.r === '') || (r === 'day' && a.dataset.r === 'days') || (r === 'log' && a.dataset.r === 'logs'));
+}
+async function render(scrollTop) {
+  const app = $('#app'), M = STATE.M, [r, arg] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  header(M);
+  if (r === 'connect' || !M) { app.textContent = ''; app.append(...vConnect()); return; }
+  let kids;
+  switch (r || '') {
+    case 's': kids = vStrategy(M, arg); break;
+    case 'trades': kids = vTrades(M); break;
+    case 'days': kids = vDays(M); break;
+    case 'day': kids = vDay(M, arg); break;
+    case 'skipped': kids = vSkipped(M); break;
+    case 'logs': kids = vLogs(M); break;
+    case 'log': kids = await vLog(M, arg); break;
+    default: kids = vOverview(M);
+  }
+  app.textContent = '';
+  app.append(...kids);
+  const foot = h('div', { class: 'small muted', style: 'margin-top:24px;text-align:center' },
+    STATE.demo ? 'Sample data generated in your browser. Not real trades.' :
+    M.commit ? `Last update from the server: ${new Date(M.commit.date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} (${M.commit.message.split('\n')[0]}). Updates every 15 min while the market is open.` : '');
+  app.append(foot);
+  if (scrollTop) window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => render(true));
+$('#refreshBtn').addEventListener('click', () => STATE.src ? reload() : null);
+setInterval(() => {   // refresh every 5 minutes while the market is open and the page is visible
+  if (!STATE.src || STATE.demo || document.hidden) return;
+  const n = istNow(), t = n.getHours() * 60 + n.getMinutes();
+  if (n.getDay() % 6 && t >= 9 * 60 && t <= 15 * 60 + 50 && Date.now() - STATE.loadedAt > 5 * 60 * 1000) reload();
+}, 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && STATE.src && !STATE.demo && Date.now() - STATE.loadedAt > 5 * 60 * 1000) reload(); });
+(function start() {
+  const qs = new URLSearchParams(location.search);
+  if (qs.has('demo')) return startDemo();
+  if (qs.get('local')) { STATE.src = new LocalSource(qs.get('local')); return reload(); }
+  const cfg = loadCfg();
+  if (cfg.token && cfg.repo) { STATE.src = new GitHubSource(cfg.repo, cfg.token); return reload(); }
+  location.hash = '#/connect'; render();
+})();
+</script>
+</body>
+</html>

@@ -1,2 +1,3 @@
 # algo-dashboard
-Dashboard page. Holds no data; reads a private repo with a read-only token.
+
+A single page that shows trading results stored in a separate private repo. This repo holds no data: the page asks for a read-only GitHub token and reads the private repo from your browser.
