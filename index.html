@@ -157,6 +157,7 @@ ol.steps { padding-left: 20px; margin: 6px 0; font-size: 14px; } ol.steps li { m
     </div>
     <nav id="nav">
       <a href="#/" data-r="">Overview</a>
+      <a href="#/market" data-r="market">Market</a>
       <a href="#/strategies" data-r="strategies">Strategies</a>
       <a href="#/trades" data-r="trades">Trades</a>
       <a href="#/days" data-r="days">Days</a>
@@ -377,7 +378,9 @@ function demoFiles() {
     'journal/latest_review.md': '# Sample review\n\nThis is sample data. Your real review appears here after each session.\n',
   };
   const today = istToday(), now = istNow(), upd = `${today}T${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}:00`;
-  files['journal/status.json'] = JSON.stringify({ updated: upd, date: today, mode: 'paper', state: 'running', note: '', ticks: 182340, day_realized: 1840.5, day_unrealized: 960.2, halted: '',
+  const market = syms.map(([sy, b]) => { const pc = b, l = tick(b * (1 + R(-.03, .03))); return { symbol: sy, index: false, ltp: l, prev_close: pc, open: tick(b * (1 + R(-.01, .01))), high: tick(Math.max(l, b) * 1.006), low: tick(Math.min(l, b) * .994), change_pct: +((l / pc - 1) * 100).toFixed(2), vwap: tick((l + pc) / 2), volume: Math.floor(R(2e5, 9e6)), last_bar: '11:04' }; })
+    .concat([{ symbol: 'NIFTY 50', index: true, ltp: 24310.5, prev_close: 24420.1, open: 24400, high: 24455, low: 24280.2, change_pct: -0.45, vwap: null, volume: 0, last_bar: '11:04' }]);
+  files['journal/status.json'] = JSON.stringify({ market, updated: upd, date: today, mode: 'paper', state: 'running', note: '', ticks: 182340, day_realized: 1840.5, day_unrealized: 960.2, halted: '',
     open_positions: [
       { setup: setups[0], symbol: 'INFY', side: 'LONG', state: 'open', qty: 310, entry_price: 1618.4, entry_time: '10:42:10', stop: 1610.35, target: 1634.5, ltp: 1622.1, unrealized: 1147, risk_amount: 2500, r_open: .46 },
       { setup: setups[3], symbol: 'TATASTEEL', side: 'SHORT', state: 'open', qty: 1890, entry_price: 157.9, entry_time: '11:05:31', stop: 159.2, target: 155.3, ltp: 158.0, unrealized: -189, risk_amount: 2500, r_open: -.08 }] });
@@ -847,6 +850,48 @@ function commonRules() {
     if (c[k]) dl.append(h('dt', { text: l }), h('dd', { text: c[k] }));
   return h('details', { style: 'margin-top:8px' }, h('summary', { class: 'small', style: 'cursor:pointer;color:var(--accent)', text: 'Rules that apply to every strategy' }), dl);
 }
+const MKT = { q: '', show: 'all', sort: 'change' };
+function vMarket(M) {
+  const st = M.status, rows = (st && st.market) || [];
+  if (!rows.length) return [h('div', { class: 'card empty', text: st && st.date === istToday() && st.state === 'running'
+    ? 'Prices appear here from the next session (the server picks up this feature at its next start).'
+    : 'No prices yet. They appear here while the server is running (from 8:58 AM on weekdays).' })];
+  const sel = (key, opts) => { const e = h('select', { 'aria-label': key, onchange: () => { MKT[key] = e.value; draw(); } }, opts.map(([v, l]) => h('option', { value: v, text: l }))); e.value = MKT[key]; return e; };
+  const input = h('input', { type: 'search', placeholder: 'Search symbol', value: MKT.q, oninput: e => { MKT.q = e.target.value.toUpperCase(); draw(); } });
+  const body = h('div');
+  const head = h('div', { class: 'sumline' });
+  function draw() {
+    let r = rows.filter(x => (MKT.show === 'index' ? x.index : MKT.show === 'all' ? true : !x.index) && (!MKT.q || x.symbol.includes(MKT.q)));
+    if (MKT.show === 'up') r = r.filter(x => x.change_pct > 0);
+    if (MKT.show === 'down') r = r.filter(x => x.change_pct < 0);
+    const key = { change: x => -(x.change_pct ?? -1e9), fall: x => (x.change_pct ?? 1e9), volume: x => -(x.volume || 0), symbol: x => x.symbol };
+    r = [...r].sort((a, b) => { const f = key[MKT.sort], va = f(a), vb = f(b); return va < vb ? -1 : va > vb ? 1 : 0; });
+    const up = rows.filter(x => !x.index && x.change_pct > 0).length, dn = rows.filter(x => !x.index && x.change_pct < 0).length;
+    head.textContent = `${r.length} shown · ${up} up, ${dn} down · prices as of ${hm(st.updated.slice(11))}${st.date !== istToday() ? ' on ' + dlong(st.date) : ''}`;
+    const tb = h('tbody');
+    for (const x of r.slice(0, 400)) {
+      const vsV = x.ltp && x.vwap ? (x.ltp >= x.vwap ? 'above' : 'below') : '';
+      tb.append(h('tr', null,
+        h('td', null, h('b', { text: x.symbol }), x.index ? h('span', { class: 'muted small', text: ' index' }) : null),
+        h('td', { class: 'n', text: px(x.ltp) }),
+        h('td', { class: 'n ' + cls(x.change_pct), text: pct(x.change_pct, 2) }),
+        h('td', { class: 'n', text: x.vwap ? px(x.vwap) : '—', title: vsV ? `price is ${vsV} VWAP` : null }),
+        h('td', { class: 'n', text: x.index ? '—' : compactNum(x.volume) }),
+        h('td', { class: 'n muted', text: `${px(x.low)} – ${px(x.high)}` }),
+        h('td', { class: 'n muted', text: px(x.open) }),
+        h('td', { class: 'n muted', text: px(x.prev_close) })));
+    }
+    body.textContent = '';
+    body.append(h('div', { class: 'card', style: 'padding:6px 4px' }, h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null,
+      h('th', { text: 'Symbol' }), ['Price', 'Change', 'VWAP', 'Volume', 'Low – High', 'Open', 'Prev close'].map(x => h('th', { class: 'n', text: x })))), tb))));
+  }
+  draw();
+  return [h('div', { class: 'filters' }, input,
+    sel('show', [['all', 'Everything'], ['stocks', 'Stocks'], ['index', 'Indices'], ['up', 'Up today'], ['down', 'Down today']]),
+    sel('sort', [['change', 'Biggest gainers'], ['fall', 'Biggest losers'], ['volume', 'Most volume'], ['symbol', 'A to Z']])), head, body,
+    h('div', { class: 'small muted', text: 'From the system’s own Angel One feed, refreshed about once a minute. Tick-by-tick prices are in the Angel One app.' })];
+}
+function compactNum(n) { if (!n) return '0'; const a = Math.abs(n); return a >= 1e7 ? (n / 1e7).toFixed(2) + 'Cr' : a >= 1e5 ? (n / 1e5).toFixed(2) + 'L' : a >= 1e3 ? (n / 1e3).toFixed(1) + 'K' : String(n); }
 function vStrategies(M) {
   const out = [h('div', { class: 'card' }, h('h2', { text: `All ${M.setups.length} strategies` }),
     h('div', { class: 'small muted', text: 'Tap one for how it works, its exact settings and every trade it has taken.' }), commonRules())];
@@ -1058,6 +1103,7 @@ async function render(scrollTop) {
   let kids;
   switch (r || '') {
     case 's': kids = vStrategy(M, arg); break;
+    case 'market': kids = vMarket(M); break;
     case 'strategies': kids = vStrategies(M); break;
     case 'trades': kids = vTrades(M); break;
     case 'days': kids = vDays(M); break;
