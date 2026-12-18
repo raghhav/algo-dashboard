@@ -36,12 +36,14 @@ header { position: sticky; top: 0; z-index: 5; background: var(--page); border-b
 .bar { display: flex; align-items: center; gap: 10px; padding: 10px 0 4px; }
 .bar h1 { font-size: 17px; margin: 0; font-weight: 650; }
 .spacer { flex: 1; }
+#liveInd { white-space: nowrap; }
+@media (max-width: 480px) { .iconbtn .lbl { display: none; } .bar { gap: 8px; } }
 .iconbtn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 10px;
   cursor: pointer; font-size: 13px; }
 .iconbtn:hover { background: var(--wash); }
 nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
 nav::-webkit-scrollbar { display: none; }
-nav a { padding: 6px 11px; border-radius: 8px; color: var(--ink2); white-space: nowrap; font-size: 14px; }
+nav a { padding: 6px 8px; border-radius: 8px; color: var(--ink2); white-space: nowrap; font-size: 14px; }
 nav a.on { color: var(--ink); background: var(--wash); font-weight: 600; }
 .badge { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px;
   border-radius: 6px; border: 1px solid var(--border); color: var(--ink2); }
@@ -148,13 +150,14 @@ ol.steps { padding-left: 20px; margin: 6px 0; font-size: 14px; } ol.steps li { m
 <header>
   <div class="wrap">
     <div class="bar">
-      <h1>Algo</h1><span id="modeBadge"></span>
+      <h1>Algo</h1><span id="modeBadge"></span><span id="liveInd" class="small muted"></span>
       <span class="spacer"></span>
-      <button class="iconbtn" id="refreshBtn" title="Reload data">↻ Refresh</button>
+      <button class="iconbtn" id="refreshBtn" title="Reload data" aria-label="Refresh">↻<span class="lbl"> Refresh</span></button>
       <a class="iconbtn" href="#/connect" title="Token and repo">⚙</a>
     </div>
     <nav id="nav">
       <a href="#/" data-r="">Overview</a>
+      <a href="#/strategies" data-r="strategies">Strategies</a>
       <a href="#/trades" data-r="trades">Trades</a>
       <a href="#/days" data-r="days">Days</a>
       <a href="#/skipped" data-r="skipped">Skipped</a>
@@ -239,8 +242,10 @@ function yaml(t) {
   return out;
 }
 const WORDS = { nonews: 'no-news', preopen: 'pre-open', vwap: 'VWAP', fno: 'F&O', nifty: 'Nifty', ipo: 'IPO' };
+const DOC = { names: {}, data: null };
 function setupName(id) {
   const m = id.match(/^s(\d+)_(.*)$/);
+  if (DOC.names[id]) return { code: m ? 'S' + m[1] : '', name: DOC.names[id] };
   const words = (m ? m[2] : id).split('_').map(w => WORDS[w] || w);
   const s = words.join(' ');
   return { code: m ? 'S' + m[1] : '', name: s.charAt(0).toUpperCase() + s.slice(1) };
@@ -266,9 +271,21 @@ class GitHubSource {
     if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
     return raw ? r.text() : r.json();
   }
-  path(p) { return `${API}/repos/${this.repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${this.ref}`; }
-  text(p) { return this.get(this.path(p), true); }
-  async list(p) { const j = await this.get(this.path(p), false); return Array.isArray(j) ? j.filter(x => x.type === 'file').map(x => ({ name: x.name, path: x.path, size: x.size })) : []; }
+  path(p, ref) { return `${API}/repos/${this.repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref || this.ref)}`; }
+  text(p, ref) { return this.get(this.path(p, ref), true); }
+  async refs() {   // one request; unchanged answers (304) don't count against GitHub's limit
+    const hd = this.headers(false); if (this.etag) hd['If-None-Match'] = this.etag;
+    let r;
+    try { r = await fetch(`${API}/repos/${this.repo}/branches?per_page=100`, { headers: hd, cache: 'no-store' }); } catch { return this.lastRefs || null; }
+    if (r.status === 304) return this.lastRefs;
+    if (r.status === 401) throw new AuthError('GitHub rejected the token. It may have expired or been deleted. Make a new one and enter it again.');
+    if (!r.ok) return this.lastRefs || null;
+    this.etag = r.headers.get('ETag');
+    const j = await r.json();
+    this.lastRefs = Object.fromEntries((Array.isArray(j) ? j : []).map(x => [x.name, x.commit.sha]));
+    return this.lastRefs;
+  }
+  async list(p, ref) { const j = await this.get(this.path(p, ref), false); return Array.isArray(j) ? j.filter(x => x.type === 'file').map(x => ({ name: x.name, path: x.path, size: x.size })) : []; }
   async check() {
     const j = await this.get(`${API}/repos/${this.repo}`, false);
     if (!j) throw new AuthError(`This token can't see ${this.repo}. When making the token, choose "Only select repositories", pick ${this.repo.split('/')[1]}, and set Contents to Read-only.`);
@@ -281,7 +298,8 @@ class GitHubSource {
 }
 class LocalSource { /* for testing: reads a folder served next to the page; logs/index.json lists the logs */
   constructor(base) { this.base = base.replace(/\/?$/, '/'); }
-  async text(p) { const r = await fetch(this.base + p, { cache: 'no-store' }); return r.ok ? r.text() : null; }
+  async text(p, ref) { const r = await fetch(this.base + (ref === 'live' ? 'live/' : '') + p, { cache: 'no-store' }); return r.ok ? r.text() : null; }
+  async refs() { const r = await fetch(this.base + 'live/journal/status.json', { cache: 'no-store' }); const t = r.ok ? await r.text() : ''; return r.ok ? { main: 'main', live: 'live', v: t.length + t.slice(0, 40) } : { main: 'main' }; }
   async list(p) { const t = await this.text(p + '/index.json'); return (json(t) || []).map(n => ({ name: n, path: `${p}/${n}` })); }
   async check() {}
   async lastCommit() { return null; }
@@ -289,6 +307,7 @@ class LocalSource { /* for testing: reads a folder served next to the page; logs
 class MemorySource {
   constructor(files, commit) { this.files = files; this.commit = commit; }
   async text(p) { return this.files[p] ?? null; }
+  async refs() { return { main: 'main' }; }
   async list(p) { return Object.keys(this.files).filter(k => k.startsWith(p + '/')).map(k => ({ name: k.slice(p.length + 1), path: k })); }
   async check() {}
   async lastCommit() { return this.commit; }
@@ -435,6 +454,8 @@ function verdict(s) {   // same checkpoints as tools/report.py
 }
 function build(raw, wantMode) {
   const settings = yaml(raw.settings), tuning = yaml(raw.tuning), kill = json(raw.kill) || {};
+  DOC.data = json(raw.doc);
+  DOC.names = Object.fromEntries(((DOC.data || {}).setups || []).map(d => [d.id, d.name]));
   const capital = +settings.capital || 500000;
   const all = parseCSV(raw.trades).map(mkTrade);
   const modes = [...new Set(all.map(t => t.mode))];
@@ -443,7 +464,7 @@ function build(raw, wantMode) {
   const shadow = mergePairs(parseCSV(raw.shadow).map(mkTrade).filter(t => t.mode === mode));
   const signals = parseCSV(raw.signals).filter(s => (s.mode || 'paper') === mode);
 
-  const ids = new Set([...Object.keys(settings.setups || {}), ...trades.map(t => t.setup)]);
+  const ids = new Set([...Object.keys(settings.setups || {}), ...((DOC.data || {}).setups || []).map(d => d.id), ...trades.map(t => t.setup)]);
   const setups = [...ids].sort().map(id => {
     const base = (settings.setups || {})[id] || {}, tun = (tuning.setups || {})[id] || {};
     const version = String(tun.version ?? base.version ?? '1.0');
@@ -458,7 +479,8 @@ function build(raw, wantMode) {
     else if (isElig) chip = { cls: 'good', text: '✓ Eligible for live' };
     else if (!enabled) chip = { cls: '', text: '○ Off' };
     else chip = { cls: 'run', text: '● Running' };
-    return { id, ...setupName(id), version, enabled, killed: isKilled ? killed : null, eligible: isElig ? elig : null, trades: ts, s, sc, v, chip,
+    const doc = ((DOC.data || {}).setups || []).find(d => d.id === id) || null;
+    return { id, ...setupName(id), doc, version, enabled, killed: isKilled ? killed : null, eligible: isElig ? elig : null, trades: ts, s, sc, v, chip,
       shadow: shadow.filter(t => t.setup === id), signals: signals.filter(x => x.setup === id) };
   });
 
@@ -473,7 +495,7 @@ function build(raw, wantMode) {
     return { date: d, trades: ts, s, end: run };
   });
   return { raw, capital, mode, modes, trades, shadow, signals, setups, days, now: capital + sum(trades, t => t.net), maxDD, maxDDpct,
-    s: stats(trades), status: json(raw.status), logs: raw.logs || [], commit: raw.commit, review: raw.review, settingsMode: settings.mode || 'paper' };
+    s: stats(trades), status: json(raw.status), logs: raw.logs || [], tail: raw.tail, fromLive: raw.fromLive, commit: raw.commit, review: raw.review, settingsMode: settings.mode || 'paper' };
 }
 
 /* ---------- charts (SVG, crosshair + tooltip, keyboard arrows) ---------- */
@@ -661,7 +683,7 @@ function tradeCard(t, M, { showSetup = true, would = false } = {}) {
   add('Net P&L', `${sinr(t.net)} · ${fr(t.r)}`, cls(t.net));
   if (t.hold != null) add('Held', `${Math.round(t.hold)} min`);
   if (t.reason) add('Why', t.reason);
-  const d = h('details', { class: 'trade' }, sum1, dl);
+  const d = h('details', { class: 'trade', 'data-k': (would ? 'w|' : '') + t.key + '|' + t.symbol }, sum1, dl);
   if (t.legs) {
     const tb = h('tbody');
     for (const l of t.legs) tb.append(h('tr', null, h('td', { text: l.symbol }), h('td', { text: l.side }), h('td', { class: 'n', text: qty(l.qty) }),
@@ -773,9 +795,10 @@ function vStrategy(M, id) {
   const st = M.setups.find(x => x.id === id);
   if (!st) return [h('a', { class: 'back', href: '#/', text: '← Overview' }), h('div', { class: 'card empty', text: 'Strategy not found.' })];
   const s = st.s, ts = [...st.trades].sort((a, b) => a.key < b.key ? -1 : 1);
-  const out = [h('a', { class: 'back', href: '#/', text: '← Overview' }),
+  const out = [h('a', { class: 'back', href: '#/strategies', text: '← Strategies' }),
     h('div', { class: 'title' }, h('h2', { text: (st.code ? st.code + ' · ' : '') + st.name }), h('span', { class: 'chip', text: 'v' + st.version }), h('span', { class: 'chip ' + st.chip.cls, text: st.chip.text })),
     h('div', { class: 'muted small', style: 'margin-bottom:12px', text: st.killed ? `Switched off on ${dlong(st.killed.date)} after ${st.killed.n} trades (avg ${fr(st.killed.avg_r)}): ${st.killed.reason}` : st.v.text })];
+  out.push(rulesCard(st));
   out.push(h('div', { class: 'kpis', style: 'margin-bottom:14px' },
     kpi('Net P&L', sinr(s.net), `charges ${inr(s.costs)}`, cls(s.net)),
     kpi('Trades', String(s.n), `${s.wins} won · ${s.losses} lost`),
@@ -796,6 +819,42 @@ function vStrategy(M, id) {
     out.push(h('div', { class: 'sumline', text: `What would have happened: ${sinr(sum(st.shadow, t => t.net))}, ${fr(sum(st.shadow, t => t.r))} in total. No orders were sent.` }));
     out.push(tradeList(st.shadow, M, { showSetup: false, would: true }));
   }
+  return out;
+}
+function rulesCard(st) {
+  const d = st.doc;
+  if (!d) return h('div', { class: 'card muted small', text: 'Rule details are not in the repo yet (docs/strategies.json).' });
+  const dl = h('dl', { class: 'dl', style: 'padding:0' });
+  const row = (k, v) => { if (v) dl.append(h('dt', { text: k }), h('dd', { text: v })); };
+  row('Direction', d.direction + (d.experimental ? ' · experimental, half size' : ''));
+  row('Which stocks', d.picks); row('Entry', d.entry); row('Stop loss', d.stop); row('Target', d.target);
+  row('Exit', d.exit); row('What breaks it', d.watch);
+  const tb = h('tbody');
+  for (const [k, v] of Object.entries(d.settings || {})) tb.append(h('tr', null, h('td', { class: 'muted', text: k.replace(/_/g, ' ') }), h('td', { class: 'n', text: String(typeof v === 'number' ? +v.toFixed(3) : v) })));
+  return h('div', { class: 'card' },
+    h('h2', { text: 'How it works' }),
+    h('p', { style: 'margin:0 0 12px', text: d.idea }),
+    dl,
+    h('details', { style: 'margin-top:10px' }, h('summary', { class: 'small', style: 'cursor:pointer;color:var(--accent)', text: `Exact settings (v${st.version})` }),
+      h('div', { class: 'scroll', style: 'margin-top:6px' }, h('table', null, tb))),
+    commonRules());
+}
+function commonRules() {
+  const c = (DOC.data || {}).common;
+  if (!c) return null;
+  const dl = h('dl', { class: 'dl', style: 'padding:6px 0 0' });
+  for (const [k, l] of [['risk', 'Position size'], ['limits', 'Limits'], ['costs', 'Charges'], ['timing', 'Timing'], ['orders', 'Orders'], ['kill', 'Kill rules']])
+    if (c[k]) dl.append(h('dt', { text: l }), h('dd', { text: c[k] }));
+  return h('details', { style: 'margin-top:8px' }, h('summary', { class: 'small', style: 'cursor:pointer;color:var(--accent)', text: 'Rules that apply to every strategy' }), dl);
+}
+function vStrategies(M) {
+  const out = [h('div', { class: 'card' }, h('h2', { text: `All ${M.setups.length} strategies` }),
+    h('div', { class: 'small muted', text: 'Tap one for how it works, its exact settings and every trade it has taken.' }), commonRules())];
+  out.push(h('div', { class: 'strats' }, M.setups.map(st => {
+    const card = stratCard(st);
+    if (st.doc) card.insertBefore(h('div', { class: 'small', style: 'margin-top:6px', text: st.doc.direction + ' · ' + st.doc.idea.split('. ')[0] + '.' }), card.querySelector('.nums'));
+    return card;
+  })));
   return out;
 }
 function exitTable(ts) {
@@ -839,6 +898,7 @@ function vDay(M, date) {
   const out = [h('a', { class: 'back', href: '#/days', text: '← Days' }), h('div', { class: 'title' }, h('h2', { text: dlong(date) }))];
   if (d) out.push(h('div', { class: 'kpis', style: 'margin:8px 0 14px' }, kpi('Net P&L', sinr(d.s.net), `charges ${inr(d.s.costs)}`, cls(d.s.net)), kpi('Trades', String(d.s.n), `${d.s.wins} won`), kpi('Total R', fr(d.s.total), null, cls(d.s.total)), kpi('Capital at close', inr(d.end))));
   if (log) out.push(h('p', null, h('a', { href: '#/log/' + encodeURIComponent(log.name), text: 'Open this day’s log →' })));
+  else if (date === istToday() && M.tail) out.push(h('p', null, h('a', { href: '#/log/__live__', text: 'Open today’s live log →' })));
   out.push(tradeList(ts, M, { empty: 'No trades that day.' }));
   const sk = M.shadow.filter(t => t.date === date);
   if (sk.length) { out.push(h('h2', { style: 'font-size:16px;margin:18px 0 10px', text: `Skipped signals (${sk.length})` })); out.push(tradeList(sk, M, { would: true })); }
@@ -873,6 +933,9 @@ function vLogs(M) {
   const others = M.logs.filter(l => !engine.includes(l));
   const row = (l, label) => h('a', { class: 'strat', href: '#/log/' + encodeURIComponent(l.name) }, h('div', { class: 'top' }, h('span', { class: 'name', text: label }), h('span', { class: 'spacer' }), l.size ? h('span', { class: 'code', text: (l.size / 1024).toFixed(0) + ' KB' }) : null));
   const out = [];
+  if (M.tail && M.status && M.status.date === istToday())
+    out.push(h('div', { class: 'strats', style: 'margin-bottom:10px' }, h('a', { class: 'strat', href: '#/log/__live__' }, h('div', { class: 'top' },
+      h('span', { class: 'live-dot' }), h('span', { class: 'name', text: 'Today, live' }), h('span', { class: 'spacer' }), h('span', { class: 'code', text: 'last 400 lines' })))));
   if (M.review) out.push(h('details', { class: 'card' }, h('summary', { style: 'cursor:pointer;font-weight:650', text: 'Latest automatic review (after the last session)' }), h('pre', { class: 'log', style: 'margin-top:10px', text: M.review })));
   out.push(h('div', { class: 'strats' }, engine.map(l => row(l, 'Session ' + dlong(l.name.slice(7, 17)))), others.map(l => row(l, l.name === 'cron.log' ? 'Server schedule log (cron.log)' : l.name))));
   if (!M.logs.length) out.push(h('div', { class: 'card empty', text: 'No logs yet. They appear after the first session.' }));
@@ -881,9 +944,10 @@ function vLogs(M) {
 const LOGUI = { q: '', key: false };
 async function vLog(M, name) {
   const out = [h('a', { class: 'back', href: '#/logs', text: '← Logs' }), h('div', { class: 'title' }, h('h2', { text: name }))];
-  const l = M.logs.find(x => x.name === name);
+  const l = name === '__live__' ? { name, path: null } : M.logs.find(x => x.name === name);
   if (!l) return out.concat(h('div', { class: 'card empty', text: 'Log not found.' }));
-  const text = await STATE.src.text(l.path) || '';
+  if (name === '__live__') out[1].firstChild.textContent = 'Today, live (last 400 lines)';
+  const text = (name === '__live__' ? M.tail : await STATE.src.text(l.path)) || '';
   const lines = text.split('\n');
   const pre = h('pre', { class: 'log' });
   const keyRe = /ENTRY|CLOSED|PAIR|WARNING|ERROR|CRITICAL|FLATTEN|NEWS|BLOCK DEAL|summary|halt/i;
@@ -911,7 +975,7 @@ function vConnect(err) {
   const go = async () => {
     msg.className = 'small muted'; msg.textContent = 'Checking…';
     const src = new GitHubSource(repo.value.trim(), tok.value.trim() || cfg.token || '');
-    try { await src.check(); saveCfg({ repo: src.repo, token: src.token }, remember.checked); location.hash = '#/'; await reload(true); }
+    try { await src.check(); saveCfg({ repo: src.repo, token: src.token }, remember.checked); STATE.src = src; STATE.demo = false; STATE.checked = true; location.hash = '#/'; await reload(true); }
     catch (e) { msg.className = 'small down'; msg.textContent = e.message; }
   };
   return [h('div', { class: 'card' },
@@ -941,23 +1005,36 @@ function loadCfg() { try { return JSON.parse(localStorage.getItem(KEY) || sessio
 function saveCfg(c, persist) { try { (persist ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); (persist ? sessionStorage : localStorage).removeItem(KEY); } catch { /* private mode */ } }
 function clearCfg() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
 async function fetchRaw(src) {
-  await src.check();
-  const T = p => src.text(p);
-  const [settings, tuning, trades, shadow, signals, kill, status, review, logs, commit] = await Promise.all([
-    T('config/settings.yaml'), T('config/tuning.yaml'), T('journal/trades.csv'), T('journal/shadow_trades.csv'), T('journal/signals.csv'),
-    T('journal/kill_state.json'), T('journal/status.json'), T('journal/latest_review.md'), src.list('logs').catch(() => []), src.lastCommit()]);
-  return { settings, tuning, trades, shadow, signals, kill, status, review, logs, commit };
+  if (!STATE.checked) { await src.check(); STATE.checked = true; }
+  const refs = (await src.refs()) || {};
+  const main = refs.main || src.ref, live = refs.live;
+  const T = (p, r = main) => src.text(p, r);
+  const [stMain, stLive] = await Promise.all([T('journal/status.json'), live ? T('journal/status.json', live) : null]);
+  const upd = t => (json(t) || {}).updated || '';
+  const useLive = !!(live && stLive && upd(stLive) >= upd(stMain));
+  const J = useLive ? live : main;
+  const [settings, tuning, trades, shadow, signals, kill, review, logs, commit, doc, tail] = await Promise.all([
+    T('config/settings.yaml'), T('config/tuning.yaml'), T('journal/trades.csv', J), T('journal/shadow_trades.csv', J), T('journal/signals.csv', J),
+    T('journal/kill_state.json', J), T('journal/latest_review.md'), src.list('logs', main).catch(() => []), src.lastCommit(), T('docs/strategies.json'),
+    useLive ? T('journal/log_tail.txt', live) : null]);
+  return { settings, tuning, trades, shadow, signals, kill, status: useLive ? stLive : stMain, review, logs, commit, doc, tail, refs, fromLive: useLive };
 }
-async function reload(scrollTop) {
+async function reload(scrollTop, silent) {
   const app = $('#app');
-  app.classList.add('loading');
+  if (!silent) app.classList.add('loading');
   try {
     STATE.raw = await fetchRaw(STATE.src);
+    STATE.refsKey = JSON.stringify(STATE.raw.refs || {});
     STATE.M = build(STATE.raw, STATE.mode);
     STATE.loadedAt = Date.now();
+    const open = [...document.querySelectorAll('details[open][data-k]')].map(d => d.dataset.k);
+    const y = window.scrollY;
     await render(scrollTop);
+    for (const k of open) { const d = document.querySelector(`details[data-k="${CSS.escape(k)}"]`); if (d) d.open = true; }
+    if (silent) window.scrollTo(0, y);
   } catch (e) {
     if (e instanceof AuthError) { location.hash = '#/connect'; app.textContent = ''; app.append(...vConnect(e.message)); }
+    else if (silent) { /* keep showing the last good data; the next check retries */ }
     else { app.textContent = ''; app.append(h('div', { class: 'card notice bad' }, h('h2', { text: 'Could not load the data' }), h('div', { text: e.message }), h('p', null, h('button', { class: 'btn', onclick: () => reload(), text: 'Try again' })))); }
   } finally { app.classList.remove('loading'); }
 }
@@ -972,7 +1049,7 @@ function header(M) {
     } else b.append(' ', h('span', { class: 'badge ' + (M.mode === 'live' ? 'live' : ''), text: M.mode === 'live' ? 'Live' : 'Paper' }));
   }
   const r = (location.hash.replace(/^#\/?/, '').split('/')[0]) || '';
-  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.r === r || (r === 's' && a.dataset.r === '') || (r === 'day' && a.dataset.r === 'days') || (r === 'log' && a.dataset.r === 'logs'));
+  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.r === r || (r === 's' && a.dataset.r === 'strategies') || (r === 'day' && a.dataset.r === 'days') || (r === 'log' && a.dataset.r === 'logs'));
 }
 async function render(scrollTop) {
   const app = $('#app'), M = STATE.M, [r, arg] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
@@ -981,6 +1058,7 @@ async function render(scrollTop) {
   let kids;
   switch (r || '') {
     case 's': kids = vStrategy(M, arg); break;
+    case 'strategies': kids = vStrategies(M); break;
     case 'trades': kids = vTrades(M); break;
     case 'days': kids = vDays(M); break;
     case 'day': kids = vDay(M, arg); break;
@@ -993,18 +1071,36 @@ async function render(scrollTop) {
   app.append(...kids);
   const foot = h('div', { class: 'small muted', style: 'margin-top:24px;text-align:center' },
     STATE.demo ? 'Sample data generated in your browser. Not real trades.' :
-    M.commit ? `Last update from the server: ${new Date(M.commit.date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} (${M.commit.message.split('\n')[0]}). Updates every 15 min while the market is open.` : '');
+    M.commit ? `Last update from the server: ${new Date(M.commit.date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })} (${M.commit.message.split('\n')[0]}). ${M.fromLive ? ' Trades and positions are from the live feed, about a minute behind.' : ''}` : '');
   app.append(foot);
   if (scrollTop) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => render(true));
 $('#refreshBtn').addEventListener('click', () => STATE.src ? reload() : null);
-setInterval(() => {   // refresh every 5 minutes while the market is open and the page is visible
-  if (!STATE.src || STATE.demo || document.hidden) return;
-  const n = istNow(), t = n.getHours() * 60 + n.getMinutes();
-  if (n.getDay() % 6 && t >= 9 * 60 && t <= 15 * 60 + 50 && Date.now() - STATE.loadedAt > 5 * 60 * 1000) reload();
-}, 60 * 1000);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && STATE.src && !STATE.demo && Date.now() - STATE.loadedAt > 5 * 60 * 1000) reload(); });
+// Live: check for new data every 20 s while the market is open (every 2 min otherwise); reload only when it changed.
+let lastCheck = 0;
+setInterval(async () => {
+  tickLive();
+  if (!STATE.src || STATE.demo || document.hidden || !STATE.M) return;
+  const n = istNow(), t = n.getHours() * 60 + n.getMinutes(), open = n.getDay() % 6 && t >= 8 * 60 + 30 && t <= 16 * 60;
+  if (Date.now() - lastCheck < (open ? 20 : 120) * 1000) return;
+  const a = document.activeElement;
+  if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;      // don't redraw while you are typing or choosing
+  lastCheck = Date.now();
+  try {
+    const refs = await STATE.src.refs();
+    if (refs && JSON.stringify(refs) !== STATE.refsKey) await reload(false, true);
+  } catch (e) { if (e instanceof AuthError) reload(); }
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastCheck = 0; });
+function tickLive() {
+  const el = $('#liveInd'), st = STATE.M && STATE.M.status;
+  if (!el) return;
+  if (!st || STATE.demo || st.date !== istToday() || st.state !== 'running') { el.textContent = ''; return; }
+  const ago = Math.max(0, Math.round((istNow() - new Date(st.updated.slice(0, 19))) / 1000));
+  el.textContent = '';
+  el.append(h('span', { class: 'live-dot' + (ago > 300 ? ' off' : '') }), ago < 120 ? `Live · ${ago}s ago` : `Live · ${Math.round(ago / 60)} min ago`);
+}
 (function start() {
   const qs = new URLSearchParams(location.search);
   if (qs.has('demo')) return startDemo();
