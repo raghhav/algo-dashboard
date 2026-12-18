@@ -1122,14 +1122,24 @@ async function render(scrollTop) {
   if (scrollTop) window.scrollTo(0, 0);
 }
 window.addEventListener('hashchange', () => render(true));
-$('#refreshBtn').addEventListener('click', () => STATE.src ? reload() : null);
-// Live: check for new data every 20 s while the market is open (every 2 min otherwise); reload only when it changed.
+$('#refreshBtn').addEventListener('click', async () => {
+  if (!STATE.src) return;
+  const b = $('#refreshBtn'), was = b.innerHTML;
+  b.disabled = true;
+  await reload(false, true);
+  lastCheck = Date.now();
+  const st = STATE.M && STATE.M.status;
+  b.textContent = '✓';
+  b.title = st ? `Latest from the server: ${st.updated.slice(11)}` : 'Up to date';
+  setTimeout(() => { b.innerHTML = was; b.disabled = false; }, 1500);
+});
+// Live: check for new data every 10 s while the market is open (every 2 min otherwise); reload only when it changed.
 let lastCheck = 0;
 setInterval(async () => {
   tickLive();
   if (!STATE.src || STATE.demo || document.hidden || !STATE.M) return;
   const n = istNow(), t = n.getHours() * 60 + n.getMinutes(), open = n.getDay() % 6 && t >= 8 * 60 + 30 && t <= 16 * 60;
-  if (Date.now() - lastCheck < (open ? 20 : 120) * 1000) return;
+  if (Date.now() - lastCheck < (open ? 10 : 120) * 1000) return;
   const a = document.activeElement;
   if (a && /INPUT|SELECT|TEXTAREA/.test(a.tagName)) return;      // don't redraw while you are typing or choosing
   lastCheck = Date.now();
