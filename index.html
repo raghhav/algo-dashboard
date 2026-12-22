@@ -38,6 +38,7 @@ header { position: sticky; top: 0; z-index: 5; background: var(--page); border-b
 .spacer { flex: 1; }
 #liveInd { white-space: nowrap; }
 @media (max-width: 480px) { .iconbtn .lbl { display: none; } .bar { gap: 8px; } }
+@media (max-width: 380px) { .bar { gap: 5px; } .bar .iconbtn { padding: 5px 8px; } }
 .iconbtn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 10px;
   cursor: pointer; font-size: 13px; }
 .iconbtn:hover { background: var(--wash); }
@@ -152,6 +153,7 @@ ol.steps { padding-left: 20px; margin: 6px 0; font-size: 14px; } ol.steps li { m
     <div class="bar">
       <h1>Algo</h1><span id="modeBadge"></span><span id="liveInd" class="small muted"></span>
       <span class="spacer"></span>
+      <a class="iconbtn" href="us/" title="US market dashboard">US</a>
       <button class="iconbtn" id="refreshBtn" title="Reload data" aria-label="Refresh">↻<span class="lbl"> Refresh</span></button>
       <a class="iconbtn" href="#/connect" title="Token and repo">⚙</a>
     </div>
