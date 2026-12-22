@@ -1,0 +1,628 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src https://api.github.com; img-src data:; base-uri 'none'; form-action 'none'">
+<title>US algo dashboard</title>
+<style>
+:root {
+  color-scheme: light;
+  --page: #f9f9f9; --surface: #ffffff; --ink: #191919; --ink2: #666666; --grid: #e7e7e7; --axis: #c2c2c2;
+  --border: rgba(11,11,11,0.10); --wash: rgba(11,11,11,0.04);
+  --series: #257de0; --up: #006c10; --down: #dc3c3d; --bar-up: #257de0; --bar-down: #ec4647;
+  --good: #0aac23; --warn: #fbb315; --crit: #dc3c3d; --accent: #257de0;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface: #191919; --ink: #efefef; --ink2: #9c9c9c; --grid: #303030; --axis: #474747;
+    --border: rgba(255,255,255,0.10); --wash: rgba(255,255,255,0.05);
+    --series: #338ced; --up: #53c556; --down: #eb6263; --bar-up: #338ced; --bar-down: #eb6263;
+    --good: #0aac23; --accent: #338ced;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--page); color: var(--ink); }
+body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-text-size-adjust: 100%; }
+a { color: var(--accent); text-decoration: none; }
+button, input, select { font: inherit; color: inherit; }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 16px; }
+header { position: sticky; top: 0; z-index: 5; background: var(--page); border-bottom: 1px solid var(--border);
+  padding-top: env(safe-area-inset-top); }
+.bar { display: flex; align-items: center; gap: 10px; padding: 10px 0 4px; }
+.bar h1 { font-size: 17px; margin: 0; font-weight: 650; }
+.spacer { flex: 1; }
+#liveInd { white-space: nowrap; }
+@media (max-width: 480px) { .iconbtn .lbl { display: none; } .bar { gap: 8px; } }
+.iconbtn { border: 1px solid var(--border); background: var(--surface); border-radius: 8px; padding: 5px 10px;
+  cursor: pointer; font-size: 13px; }
+.iconbtn:hover { background: var(--wash); }
+nav { display: flex; gap: 2px; overflow-x: auto; scrollbar-width: none; padding-bottom: 6px; }
+nav::-webkit-scrollbar { display: none; }
+nav a { padding: 6px 8px; border-radius: 8px; color: var(--ink2); white-space: nowrap; font-size: 14px; }
+nav a.on { color: var(--ink); background: var(--wash); font-weight: 600; }
+.badge { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; padding: 2px 7px;
+  border-radius: 6px; border: 1px solid var(--border); color: var(--ink2); }
+.badge.live { color: #fff; background: var(--crit); border-color: transparent; }
+.badge.demo { color: #0b0b0b; background: var(--warn); border-color: transparent; }
+main { padding: 14px 0 60px; transition: opacity .2s; }
+main.loading { opacity: .55; pointer-events: none; }
+.muted { color: var(--ink2); }
+.small { font-size: 13px; }
+.up { color: var(--up); } .down { color: var(--down); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 14px; margin-bottom: 14px; }
+.card h2 { font-size: 15px; margin: 0 0 10px; font-weight: 650; }
+.card h2 .muted { font-weight: 400; }
+.hero { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.hero .big { font-size: 30px; font-weight: 700; letter-spacing: -.01em; }
+.kpis { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+@media (min-width: 700px) { .kpis { grid-template-columns: repeat(4, 1fr); } }
+.kpi { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px 12px; }
+.kpi .l { font-size: 12px; color: var(--ink2); }
+.kpi .v { font-size: 19px; font-weight: 650; margin-top: 2px; }
+.kpi .s { font-size: 12px; color: var(--ink2); }
+.grid2 { display: grid; gap: 14px; }
+@media (min-width: 900px) { .grid2 { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.grid2 > * { min-width: 0; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; overflow: visible; }
+.chart svg:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.tip { position: absolute; pointer-events: none; background: var(--surface); border: 1px solid var(--border);
+  border-radius: 8px; padding: 7px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.12); white-space: nowrap; z-index: 3; }
+.tip .tv { font-size: 14px; font-weight: 650; }
+.tip .tl { color: var(--ink2); }
+.tip .key { display: inline-block; width: 12px; height: 2px; vertical-align: middle; margin-right: 6px; }
+.strats { display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 700px) { .strats { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } }
+.strat { display: block; color: inherit; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.strat:hover { background: var(--wash); }
+.strat .top { display: flex; align-items: center; gap: 8px; }
+.strat .name { font-weight: 650; }
+.strat .code { color: var(--ink2); font-size: 12px; font-variant-numeric: tabular-nums; }
+.strat .nums { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 13px; }
+.strat .nums b { font-weight: 650; }
+.chip { display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 600; padding: 2px 7px;
+  border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; color: var(--ink2); }
+.chip.good { color: var(--up); border-color: var(--good); }
+.chip.bad { color: var(--down); border-color: var(--crit); }
+.chip.run { color: var(--accent); border-color: var(--accent); }
+.prog { height: 4px; background: var(--grid); border-radius: 4px; margin-top: 8px; overflow: hidden; }
+.prog i { display: block; height: 100%; background: var(--series); border-radius: 4px; }
+.trades { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+details.trade { min-width: 0; }
+details.trade { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; }
+details.trade > summary { list-style: none; cursor: pointer; padding: 10px 12px; }
+details.trade > summary::-webkit-details-marker { display: none; }
+details.trade[open] > summary { border-bottom: 1px solid var(--border); }
+.tr1 { display: flex; align-items: center; gap: 8px; }
+.tr1 .sym { font-weight: 650; }
+.tr1 .pnl { margin-left: auto; font-weight: 650; font-variant-numeric: tabular-nums; }
+.tr2 { display: flex; gap: 8px; font-size: 12px; color: var(--ink2); margin-top: 2px; }
+.tr2 .r { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tr3 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 8px; font-size: 12px; }
+.tr3 div { min-width: 0; }
+.tr3 .l { color: var(--ink2); font-size: 11px; }
+.tr3 .v { font-variant-numeric: tabular-nums; font-weight: 550; overflow: hidden; text-overflow: ellipsis; }
+.side { font-size: 10px; font-weight: 700; letter-spacing: .04em; padding: 1px 6px; border-radius: 5px; border: 1px solid var(--border); }
+.side.LONG { color: var(--up); } .side.SHORT { color: var(--down); } .side.PAIR { color: var(--accent); }
+.dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; padding: 10px 12px; font-size: 13px; }
+.dl dt { color: var(--ink2); } .dl dd { margin: 0; font-variant-numeric: tabular-nums; word-break: break-word; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink2); font-weight: 500; font-size: 12px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+tbody tr.click { cursor: pointer; } tbody tr.click:hover { background: var(--wash); }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.filters select, .filters input { background: var(--surface); border: 1px solid var(--border); border-radius: 8px; padding: 6px 8px; font-size: 14px; }
+.sumline { font-size: 13px; color: var(--ink2); margin: -4px 0 10px; }
+.empty { text-align: center; padding: 26px 10px; color: var(--ink2); }
+.back { display: inline-block; margin-bottom: 8px; font-size: 14px; }
+.title { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 4px; }
+.title h2 { font-size: 20px; margin: 0; }
+pre.log { margin: 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; white-space: pre-wrap;
+  word-break: break-word; max-height: 70vh; overflow: auto; }
+pre.log .w { color: #b07800; } pre.log .e { color: var(--down); font-weight: 600; } pre.log .t { color: var(--ink); font-weight: 600; }
+@media (prefers-color-scheme: dark) { pre.log .w { color: var(--warn); } }
+pre.log span { display: block; color: var(--ink2); }
+.notice { border-left: 3px solid var(--warn); }
+.notice.bad { border-left-color: var(--crit); }
+.notice.ok { border-left-color: var(--good); }
+.form { display: grid; gap: 10px; max-width: 520px; }
+.form label { font-size: 13px; color: var(--ink2); display: grid; gap: 4px; }
+.form input[type=text], .form input[type=password] { background: var(--page); border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: 15px; }
+.btn { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 9px 14px; font-weight: 600; cursor: pointer; }
+.btn.ghost { background: transparent; color: var(--accent); border: 1px solid var(--border); }
+ol.steps { padding-left: 20px; margin: 6px 0; font-size: 14px; } ol.steps li { margin: 4px 0; }
+.legend { display: flex; gap: 14px; font-size: 12px; color: var(--ink2); margin-top: 6px; }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+.more { display: block; width: 100%; margin-top: 8px; }
+.live-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--good); margin-right: 6px; }
+.live-dot.off { background: var(--axis); }
+.opos { border-top: 1px solid var(--grid); padding: 9px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <div class="bar">
+      <h1>US algo</h1><span id="modeBadge"></span>
+      <span class="spacer"></span>
+      <a class="iconbtn" href="../" title="Indian market dashboard">India</a>
+      <button class="iconbtn" id="refreshBtn" title="Reload data" aria-label="Refresh">↻<span class="lbl"> Refresh</span></button>
+      <a class="iconbtn" href="#/connect" title="Token" aria-label="Token settings">⚙</a>
+    </div>
+    <nav id="nav">
+      <a href="#/" data-r="">Overview</a>
+      <a href="#/strategies" data-r="strategies">Strategies</a>
+      <a href="#/trades" data-r="trades">Trades</a>
+      <a href="#/days" data-r="days">Days</a>
+      <a href="#/alerts" data-r="alerts">Alerts</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap" id="app"><div class="empty">Loading…</div></main>
+<script>
+'use strict';
+/* ---------- small helpers (all data goes in as text, never as HTML) ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+function h(tag, props, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(props || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') e.className = v;
+    else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  for (const k of kids.flat(Infinity)) if (k != null && k !== false) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, ...kids) {
+  const e = document.createElementNS(SVGNS, tag);
+  for (const [k, v] of Object.entries(attrs || {})) if (v != null) e.setAttribute(k, v);
+  for (const k of kids) if (k != null) e.append(k instanceof Node ? k : document.createTextNode(String(k)));
+  return e;
+}
+const num = v => (v === '' || v == null || isNaN(+v)) ? null : +v;
+const sum = (a, f = x => x) => a.reduce((s, x) => s + f(x), 0);
+const sgn = n => n > 0 ? '+' : n < 0 ? '−' : '';
+const usd = (n, d = 0) => n == null || isNaN(n) ? '—' : (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
+const susd = n => n == null || isNaN(n) ? '—' : sgn(Math.round(n)) + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const px = n => n == null || isNaN(n) ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fr = n => n == null || isNaN(n) ? '—' : sgn(+n.toFixed(2)) + Math.abs(n).toFixed(2) + 'R';
+const pct = (n, d = 1) => n == null || isNaN(n) || !isFinite(n) ? '—' : sgn(+n.toFixed(d)) + Math.abs(n).toFixed(d) + '%';
+const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
+const qty = n => n == null ? '—' : n.toLocaleString('en-US');
+function compact(n) {
+  const a = Math.abs(n), s = n < 0 ? '−' : '';
+  if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
+  if (a >= 1e4) return s + '$' + (a / 1e3).toFixed(1) + 'K';
+  return s + '$' + Math.round(a).toLocaleString('en-US');
+}
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const dshort = d => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${+dd} ${MON[+m - 1]}`; };
+const dlong = d => { if (!d) return ''; const [y, m, dd] = d.split('-'); return `${+dd} ${MON[+m - 1]} ${y}`; };
+const json = t => { try { return t ? JSON.parse(t) : null; } catch { return null; } };
+
+/* ---------- data source ---------- */
+class AuthError extends Error {}
+const API = 'https://api.github.com';
+class GitHubSource {
+  constructor(repo, token, ref = 'main') { this.repo = repo; this.token = token; this.ref = ref; }
+  headers(raw) { return { Authorization: `Bearer ${this.token}`, Accept: raw ? 'application/vnd.github.raw+json' : 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28' }; }
+  async get(url, raw) {
+    let r;
+    try { r = await fetch(url, { headers: this.headers(raw), cache: 'no-store' }); }
+    catch { throw new Error('Could not reach GitHub. Check your internet connection.'); }
+    if (r.status === 401) throw new AuthError('GitHub rejected the token. It may have expired or been deleted. Make a new one and enter it again.');
+    if (r.status === 403 && r.headers.get('x-ratelimit-remaining') === '0') throw new Error('GitHub rate limit reached. Try again in a few minutes.');
+    if (r.status === 404) return null;
+    if (!r.ok) throw new Error(`GitHub answered ${r.status}.`);
+    return raw ? r.text() : r.json();
+  }
+  path(p, ref) { return `${API}/repos/${this.repo}/contents/${p.split('/').map(encodeURIComponent).join('/')}?ref=${encodeURIComponent(ref || this.ref)}`; }
+  text(p, ref) { return this.get(this.path(p, ref), true); }
+  async refs() {   // one request; unchanged answers (304) don't count against GitHub's limit
+    const hd = this.headers(false); if (this.etag) hd['If-None-Match'] = this.etag;
+    let r;
+    try { r = await fetch(`${API}/repos/${this.repo}/branches?per_page=100`, { headers: hd, cache: 'no-store' }); } catch { return this.lastRefs || null; }
+    if (r.status === 304) return this.lastRefs;
+    if (r.status === 401) throw new AuthError('GitHub rejected the token. It may have expired or been deleted. Make a new one and enter it again.');
+    if (!r.ok) return this.lastRefs || null;
+    this.etag = r.headers.get('ETag');
+    const j = await r.json();
+    this.lastRefs = Object.fromEntries((Array.isArray(j) ? j : []).map(x => [x.name, x.commit.sha]));
+    return this.lastRefs;
+  }
+  async list(p, ref) { const j = await this.get(this.path(p, ref), false); return Array.isArray(j) ? j.filter(x => x.type === 'file').map(x => ({ name: x.name, path: x.path, size: x.size })) : []; }
+  async check() {
+    const j = await this.get(`${API}/repos/${this.repo}`, false);
+    if (!j) throw new AuthError(`This token can't see ${this.repo}. When making the token, choose "Only select repositories", include ${this.repo.split('/')[1]}, and set Contents to Read-only. You can also edit an existing token to add it.`);
+    if (j.default_branch) this.ref = j.default_branch;
+  }
+  async lastCommit() {
+    const j = await this.get(`${API}/repos/${this.repo}/commits?per_page=1&sha=${this.ref}`, false).catch(() => null);
+    return Array.isArray(j) && j[0] ? { date: j[0].commit.committer.date, message: j[0].commit.message } : null;
+  }
+}
+
+/* ---------- charts ---------- */
+function niceTicks(lo, hi, count = 4) {
+  if (hi - lo < 1e-9) { lo -= 1; hi += 1; }
+  const raw = (hi - lo) / count, mag = 10 ** Math.floor(Math.log10(raw)), e = raw / mag;
+  const step = (e >= 7.5 ? 10 : e >= 3.5 ? 5 : e >= 1.5 ? 2 : 1) * mag;
+  const a = Math.floor(lo / step) * step, b = Math.ceil(hi / step) * step, out = [];
+  for (let v = a; v <= b + step / 2; v += step) out.push(+v.toFixed(6));
+  return out;
+}
+function labelIdx(n, max) {   // evenly spaced tick labels, always the first and the last
+  const k = Math.max(2, Math.min(6, max, n));
+  if (n <= 1) return [0];
+  return [...new Set(Array.from({ length: k }, (_, j) => Math.round(j * (n - 1) / (k - 1))))];
+}
+function tipBox(host) { let t = host.querySelector('.tip'); if (!t) { t = h('div', { class: 'tip', hidden: true }); host.append(t); } return t; }
+function showTip(host, x, y, rows) {
+  const t = tipBox(host); t.textContent = '';
+  for (const r of rows) t.append(h('div', { class: r.cls || '' }, r.key ? h('span', { class: 'key', style: `background:${r.key}` }) : null, r.text));
+  t.hidden = false;
+  const W = host.clientWidth, tw = t.offsetWidth, th = t.offsetHeight;
+  let left = x + 12; if (left + tw > W) left = x - tw - 12; if (left < 0) left = Math.max(0, W - tw);
+  t.style.left = left + 'px'; t.style.top = Math.max(0, y - th / 2) + 'px';
+}
+const hideTip = host => { const t = host.querySelector('.tip'); if (t) t.hidden = true; };
+function chartFrame(host, draw) {
+  host.classList.add('chart');
+  let lastW = 0;
+  const go = () => { const w = host.clientWidth; if (w && w !== lastW) { lastW = w; host.querySelectorAll('svg,.tip').forEach(e => e.remove()); draw(w); } };
+  go(); if (!lastW) requestAnimationFrame(go);
+  new ResizeObserver(go).observe(host);
+  return host;
+}
+function lineChart({ points, base, baseLabel, height = 220, label, fmt = compact }) {
+  const host = h('div');
+  return chartFrame(host, W => {
+    const H = height, m = { l: 58, r: 10, t: 10, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const ys = points.map(p => p.y).concat(base != null ? [base] : []);
+    let lo = Math.min(...ys), hi = Math.max(...ys); const pad = (hi - lo) * 0.08 || Math.abs(hi) * 0.002 || 1; lo -= pad; hi += pad;
+    const ticks = niceTicks(lo, hi, 4); lo = ticks[0]; hi = ticks.at(-1);
+    const X = i => m.l + (points.length === 1 ? iw / 2 : i * iw / (points.length - 1)), Y = v => m.t + ih - (v - lo) / (hi - lo) * ih;
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': label });
+    for (const v of ticks) {
+      svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: 'var(--grid)', 'stroke-width': 1 }));
+      svg.append(sv('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink2)', style: 'font-variant-numeric:tabular-nums' }, fmt(v)));
+    }
+    if (base != null) {
+      svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(base), y2: Y(base), stroke: 'var(--axis)', 'stroke-width': 1, 'stroke-dasharray': '4 4' }));
+      if (baseLabel) svg.append(sv('text', { x: W - m.r, y: Y(base) - 5, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink2)' }, baseLabel));
+    }
+    const lastI = points.length - 1;
+    for (const i of labelIdx(points.length, Math.floor(iw / 80)))
+      svg.append(sv('text', { x: X(i), y: H - 6, 'text-anchor': i === 0 && lastI ? 'start' : i === lastI && lastI ? 'end' : 'middle', 'font-size': 11, fill: 'var(--ink2)' }, points[i].x));
+    svg.append(sv('path', { d: points.map((p, i) => `${i ? 'L' : 'M'}${X(i).toFixed(1)},${Y(p.y).toFixed(1)}`).join(''), fill: 'none', stroke: 'var(--series)', 'stroke-width': 2, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' }));
+    const last = points.length - 1;
+    svg.append(sv('circle', { cx: X(last), cy: Y(points[last].y), r: 4, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2 }));
+    const cross = sv('line', { y1: m.t, y2: m.t + ih, stroke: 'var(--axis)', 'stroke-width': 1, visibility: 'hidden' });
+    const dot = sv('circle', { r: 4.5, fill: 'var(--series)', stroke: 'var(--surface)', 'stroke-width': 2, visibility: 'hidden' });
+    svg.append(cross, dot);
+    let cur = null;
+    const show = i => {
+      cur = Math.max(0, Math.min(last, i)); const p = points[cur];
+      cross.setAttribute('x1', X(cur)); cross.setAttribute('x2', X(cur)); cross.setAttribute('visibility', 'visible');
+      dot.setAttribute('cx', X(cur)); dot.setAttribute('cy', Y(p.y)); dot.setAttribute('visibility', 'visible');
+      const scale = host.clientWidth / W;
+      showTip(host, X(cur) * scale, Y(p.y) * scale, p.tip);
+    };
+    const hide = () => { cross.setAttribute('visibility', 'hidden'); dot.setAttribute('visibility', 'hidden'); hideTip(host); cur = null; };
+    const hit = sv('rect', { x: m.l - 6, y: 0, width: iw + 12, height: H, fill: 'transparent' });
+    svg.append(hit);
+    const fromEvt = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width; return Math.round((x - m.l) / (iw / Math.max(1, last))); };
+    hit.addEventListener('pointermove', e => show(fromEvt(e)));
+    hit.addEventListener('pointerdown', e => show(fromEvt(e)));
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+    svg.addEventListener('keydown', e => {
+      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur ?? last) + (e.key === 'ArrowRight' ? 1 : -1)); }
+      if (e.key === 'Escape') hide();
+    });
+    svg.addEventListener('focus', () => show(cur ?? last));
+    svg.addEventListener('blur', hide);
+    host.prepend(svg);
+  });
+}
+function barChart({ bars, height = 170, label }) {
+  const host = h('div');
+  return chartFrame(host, W => {
+    const H = height, m = { l: 58, r: 10, t: 8, b: 24 }, iw = W - m.l - m.r, ih = H - m.t - m.b;
+    const vs = bars.map(b => b.v); let lo = Math.min(0, ...vs), hi = Math.max(0, ...vs);
+    const ticks = niceTicks(lo, hi, 4); lo = ticks[0]; hi = ticks.at(-1);
+    const Y = v => m.t + ih - (v - lo) / (hi - lo) * ih, slot = iw / bars.length, bw = Math.max(2, Math.min(28, slot - 2));
+    const svg = sv('svg', { viewBox: `0 0 ${W} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': label });
+    for (const v of ticks) {
+      svg.append(sv('line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), stroke: v === 0 ? 'var(--axis)' : 'var(--grid)', 'stroke-width': 1 }));
+      svg.append(sv('text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end', 'font-size': 11, fill: 'var(--ink2)' }, compact(v)));
+    }
+    const labels = new Set(labelIdx(bars.length, Math.floor(iw / 80)));
+    const rects = [];
+    bars.forEach((b, i) => {
+      const cx = m.l + slot * (i + .5), y0 = Y(0), y1 = Y(b.v), up = b.v >= 0, hgt = Math.abs(y1 - y0), r = Math.min(4, hgt, bw / 2), x = cx - bw / 2;
+      const d = hgt < 0.5 ? '' : up
+        ? `M${x},${y0}V${y1 + r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 + r}V${y0}Z`
+        : `M${x},${y0}V${y1 - r}Q${x},${y1} ${x + r},${y1}H${x + bw - r}Q${x + bw},${y1} ${x + bw},${y1 - r}V${y0}Z`;
+      const p = sv('path', { d, fill: up ? 'var(--bar-up)' : 'var(--bar-down)' });
+      rects.push(p); svg.append(p);
+      if (labels.has(i))
+        svg.append(sv('text', { x: cx, y: H - 6, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink2)' }, b.x));
+    });
+    let cur = null;
+    const show = i => {
+      cur = Math.max(0, Math.min(bars.length - 1, i));
+      rects.forEach((r, k) => r.setAttribute('opacity', k === cur ? 1 : .45));
+      const scale = host.clientWidth / W, b = bars[cur];
+      showTip(host, (m.l + slot * (cur + .5)) * scale, Y(b.v) * scale, b.tip);
+    };
+    const hide = () => { rects.forEach(r => r.setAttribute('opacity', 1)); hideTip(host); cur = null; };
+    const hit = sv('rect', { x: m.l, y: 0, width: iw, height: H, fill: 'transparent' });
+    svg.append(hit);
+    const fromEvt = e => { const r = svg.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width; return Math.floor((x - m.l) / slot); };
+    hit.addEventListener('pointermove', e => show(fromEvt(e)));
+    hit.addEventListener('pointerdown', e => show(fromEvt(e)));
+    svg.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') hide(); });
+    svg.addEventListener('keydown', e => { if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); show((cur ?? bars.length - 1) + (e.key === 'ArrowRight' ? 1 : -1)); } if (e.key === 'Escape') hide(); });
+    svg.addEventListener('focus', () => show(cur ?? bars.length - 1));
+    svg.addEventListener('blur', hide);
+    host.prepend(svg);
+  });
+}
+
+
+/* ---------- US model ---------- */
+const KEY = 'usalgo-dashboard', IN_KEY = 'algo-dashboard', REPO = 'raghhav/usalgo';
+const STATE = { src: null, M: null, demo: false, refsKey: '', checked: false };
+const read = k => { try { return JSON.parse(localStorage.getItem(k) || sessionStorage.getItem(k) || '{}'); } catch { return {}; } };
+const loadCfg = () => read(KEY);
+function saveCfg(c, persist) { try { (persist ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); (persist ? sessionStorage : localStorage).removeItem(KEY); } catch { /* private mode */ } }
+function clearCfg() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
+
+const dateOf = s => s ? new Date(String(s).replace(' ', 'T')) : null;
+const ist = (s, o) => { const d = dateOf(s); return d && !isNaN(d) ? d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit', hour12: true, ...o }) : '—'; };
+const istFull = s => ist(s, { day: 'numeric', month: 'short' });
+const etDay = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/New_York' });
+const etMins = () => { const [a, b] = new Date().toLocaleTimeString('en-GB', { timeZone: 'America/New_York' }).split(':'); return +a * 60 + +b; };
+const etWeekday = () => !/Sat|Sun/.test(new Date().toLocaleDateString('en-US', { timeZone: 'America/New_York', weekday: 'short' }));
+const WORDS = { vwap: 'VWAP' };
+function sname(id) {
+  const m = /^(S\d+)_(.*)$/.exec(id || ''); if (!m) return { code: '', name: id || '' };
+  const s = m[2].split('_').map(w => WORDS[w] || w).join(' ').replace('halfhour', 'half hour');
+  return { code: m[1], name: s[0].toUpperCase() + s.slice(1) };
+}
+const EXIT = { stop: 'Stop hit', target: 'Target hit', time: 'Time exit', eod: 'End of day', kill: 'Kill switch', market: 'Closed at market', unknown: 'Closed' };
+const sideName = s => s > 0 ? 'LONG' : 'SHORT';
+function build(j) {
+  const cols = j.trade_cols || [];
+  j.T = (j.trades || []).map((r, i) => { const t = Object.fromEntries(cols.map((c, k) => [c, r[k]])); t.key = `${t.day}|${t.symbol}|${t.entry_time}|${i}`; return t; });
+  const eq = (j.equity || []).filter(e => e[1] != null);
+  j.start = eq.length ? eq[0][1] : null;
+  j.days = eq.filter(e => e[2] != null).map(e => ({ d: e[0], end: e[2], pnl: e[3] || 0, ts: j.T.filter(t => t.day === e[0]) }));
+  const hb = j.heartbeat || {}, h0 = j.health || {};
+  const hbToday = hb.day === j.day;
+  j.today = hbToday && hb.day_pnl != null ? hb.day_pnl : null;
+  j.now = (hbToday && hb.equity) || (h0.equity) || (j.days.length ? j.days.at(-1).end : null);
+  if (j.start == null) j.start = j.now;
+  j.doneToday = (j.equity || []).some(e => e[0] === j.day && e[2] != null);
+  let hw = j.start, dd = 0; for (const d of j.days) { hw = Math.max(hw, d.end); dd = Math.min(dd, d.end - hw); } j.dd = dd;
+  return j;
+}
+function session(M) {   // what the server is doing now
+  const hb = M.heartbeat || {}, today = etDay(), m = etMins();
+  const ago = hb.ts ? (Date.now() - dateOf(hb.ts)) / 60000 : null;
+  if (Object.keys(M.flags || {}).length) return { t: `Trading is blocked: ${Object.keys(M.flags).join(', ')} is set.`, k: 'bad' };
+  if (M.day === today && M.doneToday) return { t: 'Session finished. All results are in.', k: '' };
+  if (hb.day === today && hb.killed) return { t: 'Kill switch fired today. No new trades until the next session.', k: 'bad' };
+  if (hb.day === today && ago != null && ago <= 5) return { t: `Running · updated ${ist(hb.ts)}`, k: 'ok', live: true };
+  if (hb.day === today && m < 16 * 60) return { t: `No update from the trader for ${Math.round(ago)} min. It may have stopped, or the market closed early.`, k: 'bad' };
+  if (etWeekday() && m >= 9 * 60 + 35 && m < 13 * 60) return { t: 'The market should be open but the trader has not reported today. This is normal on US holidays.', k: 'warn' };
+  return { t: `Not running now. The next session starts at ${dayShift() ? '6:40' : '7:40'} pm IST on US trading days.`, k: '' };
+}
+const dayShift = () => /-04/.test(new Date().toLocaleString('en-US', { timeZone: 'America/New_York', timeZoneName: 'longOffset' }));
+
+/* ---------- pieces ---------- */
+const kpi = (l, v, s, c) => h('div', { class: 'kpi' }, h('div', { class: 'l', text: l }), h('div', { class: 'v ' + (c || ''), text: v }), s ? h('div', { class: 's', text: s }) : null);
+const field = (l, v, c) => h('div', null, h('div', { class: 'l', text: l }), h('div', { class: 'v ' + (c || ''), text: v }));
+const card = (title, ...k) => h('div', { class: 'card' }, title ? h('h2', { text: title }) : null, ...k);
+const pf = s => s.n ? (s.pf == null ? '∞' : s.pf.toFixed(2)) : '—';
+const win = s => s.n ? Math.round(s.wins / s.n * 100) + '%' : '—';
+function liveCard(M) {
+  const s = session(M), open = M.open || [];
+  const c = h('div', { class: 'card notice ' + (s.k === 'warn' ? '' : s.k) }, h('h2', null, 'Today ', h('span', { class: 'muted', text: '· US session ' + dlong(M.day) })),
+    h('div', { class: 'small' }, h('span', { class: 'live-dot' + (s.live ? '' : ' off') }), s.t),
+    h('div', { class: 'kpis', style: 'margin-top:10px' }, kpi('P&L today', susd(M.today), 'paper account', cls(M.today)),
+      kpi('Open positions', String(open.length), open.length ? susd(open.reduce((a, p) => a + (p.pnl || 0), 0)) + ' open P&L' : null)));
+  for (const p of open) { const n = sname(p.strategy);
+    c.append(h('div', { class: 'opos' }, h('div', { class: 'tr1' }, h('span', { class: 'sym', text: p.symbol }), h('span', { class: 'side ' + sideName(p.side), text: sideName(p.side) }),
+      h('span', { class: 'muted small', text: n.code }), h('span', { class: 'pnl ' + cls(p.pnl), text: `${susd(p.pnl)} · ${fr(p.r)}` })),
+      h('div', { class: 'tr3' }, field('Qty @ entry', `${qty(p.qty)} @ ${px(p.entry_px)}`), field('Stop', px(p.stop)), field('Target', px(p.target)), field('Price now', px(p.last)))));
+  }
+  return c;
+}
+function healthCard(M) {
+  const H = M.health; if (!H) return card('Server health', h('div', { class: 'muted', text: 'No health check has run yet.' }));
+  const bad = H.checks.filter(c => c.status !== 'ok'), k = H.status === 'ok' ? 'ok' : H.status === 'critical' ? 'bad' : '';
+  const c = h('div', { class: 'card notice ' + k }, h('h2', null, 'Server health ', h('span', { class: 'muted', text: '· checked ' + istFull(H.ts) + ' IST' })),
+    h('div', { class: 'small', text: bad.length ? `${bad.length} of ${H.checks.length} checks need a look:` : `All ${H.checks.length} checks passed.` }));
+  for (const b of bad) c.append(h('div', { class: 'opos small' }, h('span', { class: 'chip ' + (b.status === 'critical' ? 'bad' : ''), text: b.status === 'critical' ? 'Problem' : 'Warning' }), ' ', h('b', { text: b.check.replace(/_/g, ' ') }), b.detail ? ': ' + b.detail : ''));
+  return c;
+}
+function tradeCard(t) {
+  const n = sname(t.strategy), s = sideName(t.side);
+  const dl = h('dl', { class: 'dl' }), add = (k, v, c) => dl.append(h('dt', { text: k }), h('dd', { class: c || '', text: v }));
+  add('Strategy', `${n.code} · ${n.name}`); add('US session', dlong(t.day));
+  add('Entry', `${istFull(t.entry_time)} IST at ${px(t.entry_px)}`); add('Exit', `${istFull(t.exit_time)} IST at ${px(t.exit_px)}`);
+  add('Position', `${qty(t.qty)} shares · ${usd(t.qty * t.entry_px)}`); add('Risk planned', `${usd(t.risk_dollars)} (1R)`);
+  if (t.hedge_symbol) add('Hedge', `${t.hedge_symbol} ${susd(t.hedge_pnl)}`, cls(t.hedge_pnl));
+  add('Fees', usd(t.costs, 2)); add('Net P&L', `${susd(t.net_pnl)} · ${fr(t.r_multiple)}`, cls(t.net_pnl)); if (t.note) add('Why', t.note);
+  return h('details', { class: 'trade', 'data-k': t.key }, h('summary', null,
+    h('div', { class: 'tr1' }, h('span', { class: 'sym', text: t.symbol }), h('span', { class: 'side ' + s, text: s }), h('span', { class: 'pnl ' + cls(t.net_pnl), text: susd(t.net_pnl) })),
+    h('div', { class: 'tr2' }, h('span', { text: `${n.code} ${n.name} · ${istFull(t.entry_time)}` }), h('span', { class: 'r ' + cls(t.r_multiple), text: fr(t.r_multiple) })),
+    h('div', { class: 'tr3' }, field('Entry', px(t.entry_px)), field('Stop', px(t.stop_px)), field('Target', px(t.target_px)), field('Exit', `${px(t.exit_px)}`)),
+    h('div', { class: 'small muted', style: 'margin-top:6px', text: EXIT[t.exit_reason] || t.exit_reason || '' })), dl);
+}
+function tradeList(ts, empty) {
+  const box = h('div', { class: 'trades' }); if (!ts.length) { box.append(h('div', { class: 'card empty', text: empty || 'No trades yet.' })); return box; }
+  const more = h('button', { class: 'btn ghost more' }); let n = 0;
+  const page = () => { for (const t of ts.slice(n, n + 40)) box.insertBefore(tradeCard(t), more); n += 40; more.textContent = `Show more (${ts.length - n} left)`; more.hidden = n >= ts.length; };
+  more.addEventListener('click', page); box.append(more); page(); return box;
+}
+const EARLY = 'Too early to judge: a strategy needs at least 8 weeks and 100 trades before its numbers mean anything.';
+
+/* ---------- views ---------- */
+function vOverview(M) {
+  const out = [liveCard(M)], a = M.all || { n: 0 }, chg = M.now != null && M.start != null ? M.now - M.start : null;
+  if (M.now != null) out.push(h('div', { class: 'card' }, h('div', { class: 'muted small', text: 'Account value (paper money)' }), h('div', { class: 'hero' }, h('span', { class: 'big', text: usd(M.now) }),
+    h('span', { class: cls(chg), text: `${susd(chg)} (${pct(chg / M.start * 100, 2)})` }), h('span', { class: 'muted small', text: `from ${usd(M.start)}` }))));
+  out.push(h('div', { class: 'kpis', style: 'margin-bottom:14px' }, kpi('Trades', String(a.n), a.n ? `${a.wins} won · ${a.n - a.wins} lost` : null), kpi('Win rate', win(a)),
+    kpi('Average per trade', a.n ? fr(a.avg_r) : '—', a.n ? `total ${fr(a.total_r)}` : null, cls(a.avg_r)), kpi('Profit factor', pf(a), 'won ÷ lost'),
+    kpi('Max drawdown', M.days.length ? susd(M.dd) : '—', 'from the highest close', cls(M.dd)), kpi('Sessions', String(M.days.length))));
+  if (M.days.length) {
+    const pts = [{ x: 'Start', y: M.start, tip: [{ text: usd(M.start), cls: 'tv' }, { text: 'Starting value', cls: 'tl' }] }].concat(M.days.map(d => ({ x: dshort(d.d), y: d.end, tip: [{ text: usd(d.end), cls: 'tv', key: 'var(--series)' }, { text: dlong(d.d), cls: 'tl' }, { text: `Day ${susd(d.pnl)}`, cls: 'tl' }] })));
+    out.push(h('div', { class: 'grid2' }, card('Account value', lineChart({ points: pts, base: M.start, label: 'Account value by day' })),
+      card('Daily P&L', barChart({ bars: M.days.map(d => ({ x: dshort(d.d), v: d.pnl, tip: [{ text: susd(d.pnl), cls: 'tv ' + cls(d.pnl) }, { text: dlong(d.d), cls: 'tl' }] })), height: 220, label: 'Daily profit and loss' }))));
+  } else out.push(h('div', { class: 'card empty', text: 'Charts appear after the first full session.' }));
+  out.push(healthCard(M));
+  out.push(h('h2', { style: 'font-size:15px', text: 'Latest trades' }), tradeList(M.T.slice(0, 5), 'No paper trades yet.'));
+  return out;
+}
+function statusChip(s, M) {
+  if ((M.promoted || []).includes(s.id)) return h('span', { class: 'chip good', text: 'Passed the test' });
+  return h('span', { class: 'chip ' + (s.status === 'paper' ? 'run' : ''), text: { paper: 'Paper trading', shadow: 'Watching only', off: 'Off', live: 'Live' }[s.status] || s.status });
+}
+function stratCard(s, M) {
+  const n = sname(s.id), b = s.broker, w = s.shadow, R = M.rules || {}, need = Math.min(1, w.n / (R.min_trades || 100), (w.weeks || 0) / (R.min_weeks || 8));
+  return h('a', { class: 'strat', href: '#/s/' + encodeURIComponent(s.id) }, h('div', { class: 'top' }, h('span', { class: 'code', text: n.code }), h('span', { class: 'name', text: n.name }), h('span', { class: 'spacer' }), statusChip(s, M)),
+    h('div', { class: 'nums' }, h('span', null, 'Paper ', h('b', { class: cls(b.net), text: b.n ? susd(b.net) : '—' }), ` · ${b.n} trades`),
+      h('span', null, 'Simulated ', h('b', { class: cls(w.avg_r), text: w.n ? fr(w.avg_r) : '—' }), ` avg · ${w.n} trades`)),
+    h('div', { class: 'prog', title: 'Progress to the minimum test length' }, h('i', { style: `width:${Math.round(need * 100)}%` })));
+}
+const BOOKS = 'Paper trades go to the Alpaca paper account and share its risk limits. Simulated trades record every signal with modelled costs, and are what the promotion test uses.';
+function vStrategies(M) { return [h('p', { class: 'small muted', text: BOOKS + ' ' + EARLY }), h('div', { class: 'strats' }, M.strategies.map(s => stratCard(s, M)))]; }
+function vStrategy(M, id) {
+  const s = M.strategies.find(x => x.id === id); if (!s) return [h('div', { class: 'card empty', text: 'Not found.' })];
+  const n = sname(id), R = M.rules || {};
+  const row = (l, x) => h('tr', null, h('td', { text: l }), ...[String(x.n), win(x), x.n ? fr(x.avg_r) : '—', x.n ? fr(x.total_r) : '—', pf(x), x.n ? susd(x.net) : '—'].map((v, i) => h('td', { class: 'n ' + (i > 1 && i !== 4 ? cls(x.net) : ''), text: v })));
+  const out = [h('a', { class: 'back', href: '#/strategies', text: '← Strategies' }), h('div', { class: 'title' }, h('h2', { text: `${n.code} ${n.name}` }), statusChip(s, M)),
+    card(null, h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', { text: '' }), ['Trades', 'Won', 'Average', 'Total', 'Profit factor', 'Net'].map(x => h('th', { class: 'n', text: x })))), h('tbody', null, row('Paper', s.broker), row('Simulated', s.shadow)))),
+      h('p', { class: 'small muted', style: 'margin-bottom:0', text: `Test length so far: ${s.shadow.weeks || 0} of ${R.min_weeks || 8} weeks, ${s.shadow.n} of ${R.min_trades || 100} trades.` }))];
+  if (s.shadow.curve && s.shadow.curve.length) out.push(card('Simulated result over time, in R', lineChart({ points: [{ x: 'Start', y: 0, tip: [{ text: '0R', cls: 'tv' }] }].concat(s.shadow.curve.map(([d, v]) => ({ x: dshort(d), y: v, tip: [{ text: fr(v), cls: 'tv', key: 'var(--series)' }, { text: dlong(d), cls: 'tl' }] }))), base: 0, label: 'Cumulative simulated result in R', fmt: v => (+v.toFixed(2)) + 'R' })));
+  out.push(h('h2', { style: 'font-size:15px', text: 'Paper trades' }), tradeList(M.T.filter(t => t.strategy === id)));
+  return out;
+}
+const UI = { s: '', r: '' };
+function vTrades(M) {
+  const list = h('div'), line = h('div', { class: 'sumline' });
+  const sel = (k, opts, lab) => { const e = h('select', { 'aria-label': lab, onchange: () => { UI[k] = e.value; draw(); } }, opts.map(([v, t]) => h('option', { value: v, text: t }))); e.value = UI[k]; return e; };
+  const draw = () => { const ts = M.T.filter(t => (!UI.s || t.strategy === UI.s) && (!UI.r || (UI.r === 'w') === (t.net_pnl > 0))); const net = sum(ts, t => t.net_pnl);
+    line.textContent = `${ts.length} trades · net ${susd(net)} · ${fr(sum(ts, t => t.r_multiple))}`; list.replaceChildren(tradeList(ts, 'No trades match.')); };
+  draw();
+  return [h('div', { class: 'filters' }, sel('s', [['', 'All strategies']].concat(M.strategies.map(s => [s.id, sname(s.id).code + ' ' + sname(s.id).name])), 'Strategy'), sel('r', [['', 'Won and lost'], ['w', 'Won'], ['l', 'Lost']], 'Result')), line, list];
+}
+function vDays(M) {
+  if (!M.days.length) return [h('div', { class: 'card empty', text: 'No finished sessions yet.' })];
+  return [card(null, h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, h('th', { text: 'US session' }), ['P&L', 'Trades', 'Won', 'Account'].map(x => h('th', { class: 'n', text: x })))),
+    h('tbody', null, [...M.days].reverse().map(d => h('tr', null, h('td', { text: dlong(d.d) }), h('td', { class: 'n ' + cls(d.pnl), text: susd(d.pnl) }), h('td', { class: 'n', text: String(d.ts.length) }), h('td', { class: 'n', text: String(d.ts.filter(t => t.net_pnl > 0).length) }), h('td', { class: 'n', text: usd(d.end) })))))))];
+}
+function vAlerts(M) {
+  const ev = M.events || [], tn = [...(M.tuning || [])].reverse();
+  return [healthCard(M), card('Warnings and errors', ev.length ? h('pre', { class: 'log' }, ev.map(e => h('span', { class: /critical|error/.test(e[1]) ? 'e' : 'w', text: `${istFull(e[0])}  ${e[2]}: ${e[3]}` }))) : h('div', { class: 'muted', text: 'None.' })),
+    card('Weekly tuning', tn.length ? h('pre', { class: 'log' }, tn.map(t => h('span', { text: `${dlong(t.date)}  ${sname(t.strategy).code} ${t.action === 'change' ? 'changed: ' + t.label : 'moved to watching only'}` }))) : h('div', { class: 'muted', text: 'No changes yet. Tuning runs on Saturday evening, and no change is the normal result.' }))];
+}
+function vConnect(err) {
+  const cfg = loadCfg(), tok = h('input', { type: 'password', placeholder: 'github_pat_…', autocomplete: 'off', spellcheck: 'false' });
+  const keep = h('input', { type: 'checkbox', checked: true }), msg = h('div', { class: 'small down' }, err || '');
+  const go = async () => { msg.className = 'small muted'; msg.textContent = 'Checking…'; const src = new GitHubSource(REPO, tok.value.trim() || cfg.token || read(IN_KEY).token || '', 'main');
+    try { await src.check(); saveCfg({ token: src.token }, keep.checked); STATE.src = src; STATE.demo = false; STATE.checked = true; location.hash = '#/'; await reload(true); } catch (e) { msg.className = 'small down'; msg.textContent = e.message; } };
+  return [card('Connect to your private repo', h('p', { class: 'small muted', style: 'margin-top:0', text: 'This page is public, but it holds no trades. It reads them from your private usalgo repo with a read-only token that stays in this browser.' }),
+      h('div', { class: 'form' }, h('label', null, read(IN_KEY).token || cfg.token ? 'Token (leave empty to use the one saved for your Indian dashboard)' : 'Read-only token', tok),
+        h('label', { style: 'display:flex;gap:8px;align-items:center;color:var(--ink)' }, keep, 'Remember on this device'),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap' }, h('button', { class: 'btn', onclick: go, text: 'Connect' }), h('button', { class: 'btn ghost', onclick: startDemo, text: 'Show sample data' }),
+          cfg.token ? h('button', { class: 'btn ghost', onclick: () => { clearCfg(); location.reload(); }, text: 'Forget token' }) : null), msg)),
+    card('Easiest: reuse your Indian dashboard token', h('ol', { class: 'steps' },
+      h('li', null, 'Open ', h('a', { href: 'https://github.com/settings/personal-access-tokens', target: '_blank', rel: 'noopener', text: 'GitHub → fine-grained tokens' }), ' and choose the token you made for the Indian dashboard.'),
+      h('li', { text: 'Click Edit, and under Repository access add usalgo next to intraday-algo.' }), h('li', { text: 'Leave Contents as Read-only, then click Update.' }), h('li', { text: 'Come back here and click Connect with the box empty.' })))];
+}
+
+/* ---------- sample data ---------- */
+function demoData() {
+  let seed = 7; const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const ids = Array.from({ length: 6 }, (_, i) => `S0${i + 1}_sample_strategy_${i + 1}`), syms = [['AAPL', 230], ['MSFT', 420], ['NVDA', 140], ['XOM', 110], ['JPM', 210]];
+  const cols = ['day', 'strategy', 'symbol', 'side', 'qty', 'entry_time', 'entry_px', 'exit_time', 'exit_px', 'stop_px', 'target_px', 'risk_dollars', 'hedge_symbol', 'hedge_pnl', 'costs', 'net_pnl', 'r_multiple', 'exit_reason', 'note'];
+  const day = etDay(), days = []; for (let i = 32; i > 0; i--) { const d = new Date(Date.parse(day) - i * 864e5); if (d.getUTCDay() % 6) days.push(d.toISOString().slice(0, 10)); }
+  const trades = [], equity = [], by = {}; let e = 100000;
+  const st = r => { if (!r.length) return { n: 0 }; let c = 0; const g = {}; for (const x of r) g[x.d] = (g[x.d] || 0) + x.r; const w = sum(r.filter(x => x.n > 0), x => x.n), l = -sum(r.filter(x => x.n < 0), x => x.n);
+    return { n: r.length, wins: r.filter(x => x.r > 0).length, avg_r: sum(r, x => x.r) / r.length, total_r: sum(r, x => x.r), net: sum(r, x => x.n), pf: l ? w / l : null, weeks: Math.ceil(Object.keys(g).length / 5), curve: Object.keys(g).sort().map(k => [k, c += g[k]]) }; };
+  for (const d of days) { let p = 0; for (let k = 0; k < 1 + rnd() * 4; k++) { const [sy, b] = syms[Math.floor(rnd() * 5)], sd = rnd() < .5 ? 1 : -1, id = ids[Math.floor(rnd() * 6)], u = rnd(), r = u > .62 ? 1.9 : u < .45 ? -1.05 : rnd() - .4, dist = b * .008, q = Math.floor(250 / dist), n = r * q * dist, hh = 10 + Math.floor(rnd() * 5);
+    trades.unshift([d, id, sy, sd, q, `${d} ${hh}:12:00-05:00`, b, `${d} ${hh}:55:00-05:00`, b + sd * r * dist, b - sd * dist, b + sd * 2 * dist, q * dist, null, 0, .4, n, r, u > .62 ? 'target' : u < .45 ? 'stop' : 'time', 'sample trade, not real']); (by[id] = by[id] || []).push({ d, r, n }); p += n; }
+    equity.push([d, e, e + p, p]); e += p; }
+  const all = Object.values(by).flat().sort((a, b) => a.d < b.d ? -1 : 1), ts = new Date().toISOString();
+  return { updated: ts, day, account: 'paper', equity: equity.concat([[day, e, null, null]]), trades, trade_cols: cols, all: st(all), strategies: ids.map((id, i) => ({ id, status: i === 5 ? 'shadow' : 'paper', broker: st(by[id] || []), shadow: st((by[id] || []).flatMap(x => [x, x])) })),
+    open: [{ strategy: ids[0], symbol: 'NVDA', side: 1, qty: 220, entry_px: 140.2, entry_time: ts, stop: 139.1, target: 142.4, last: 140.9, pnl: 154, r: .64 }], heartbeat: { ts, day, equity: e + 154, day_pnl: 154, killed: false }, flags: {}, events: [[ts, 'warn', 'order', 'sample warning, not real']], rules: { min_weeks: 8, min_trades: 100 }, promoted: [], tuning: [],
+    health: { ts, status: 'ok', checks: Array.from({ length: 12 }, () => ({ check: 'sample', status: 'ok' })) } };
+}
+function startDemo() { STATE.demo = true; STATE.src = null; STATE.M = build(demoData()); location.hash = '#/'; render(true); }
+
+/* ---------- loading, routing ---------- */
+async function reload(scrollTop, silent) {
+  const app = $('#app'); if (!silent) app.classList.add('loading');
+  try {
+    if (!STATE.checked) { await STATE.src.check(); STATE.checked = true; }
+    const refs = (await STATE.src.refs()) || {};
+    const t = refs.live ? await STATE.src.text('live.json', refs.live) : null;
+    STATE.refsKey = refs.live || ''; const j = json(t);
+    if (!j) { STATE.M = null; app.replaceChildren(h('div', { class: 'card notice' }, h('h2', { text: 'Connected. Waiting for the server' }), h('div', { class: 'muted', text: 'The server has not sent any data yet. It starts after its keys are entered, and this page fills in by itself.' }))); header(); return; }
+    STATE.M = build(j);
+    const open = [...document.querySelectorAll('details[open][data-k]')].map(d => d.dataset.k), y = window.scrollY;
+    render(scrollTop);
+    for (const k of open) { const d = document.querySelector(`details[data-k="${CSS.escape(k)}"]`); if (d) d.open = true; }
+    if (silent) window.scrollTo(0, y);
+  } catch (e) {
+    if (e instanceof AuthError) { STATE.src = null; STATE.M = null; app.replaceChildren(...vConnect(e.message)); }
+    else if (!silent) app.replaceChildren(h('div', { class: 'card notice bad' }, h('h2', { text: 'Could not load the data' }), h('div', { text: e.message }), h('p', null, h('button', { class: 'btn', onclick: () => reload(), text: 'Try again' }))));
+  } finally { app.classList.remove('loading'); }
+}
+function header() {
+  const M = STATE.M, r = location.hash.replace(/^#\/?/, '').split('/')[0] || '';
+  $('#modeBadge').replaceChildren(...[STATE.demo ? h('span', { class: 'badge demo', text: 'Sample data' }) : null, M ? h('span', { class: 'badge ' + (M.account === 'live' ? 'live' : ''), text: M.account === 'live' ? 'Live' : 'Paper' }) : null].filter(Boolean));
+  for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('on', a.dataset.r === r || (r === 's' && a.dataset.r === 'strategies'));
+}
+function render(scrollTop) {
+  const app = $('#app'), M = STATE.M, [r, arg] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
+  header();
+  if (r === 'connect' || (!M && !STATE.src)) { app.replaceChildren(...vConnect()); return; }
+  if (!M) { reload(); return; }
+  const kids = r === 's' ? vStrategy(M, arg) : ({ strategies: vStrategies, trades: vTrades, days: vDays, alerts: vAlerts }[r] || vOverview)(M);
+  app.replaceChildren(...kids, h('div', { class: 'small muted', style: 'margin-top:24px;text-align:center', text: STATE.demo ? 'Sample data generated in your browser. Not real trades.' : `Last update from the server: ${istFull(M.updated)} IST. Paper money; times are in IST.` }));
+  if (scrollTop) window.scrollTo(0, 0);
+}
+window.addEventListener('hashchange', () => render(true));
+$('#refreshBtn').addEventListener('click', () => { if (STATE.src) reload(false, true); });
+let lastCheck = Date.now();
+setInterval(async () => {
+  if (!STATE.src || document.hidden) return;
+  const m = etMins(), open = etWeekday() && m >= 9 * 60 && m <= 16 * 60 + 35;
+  if (Date.now() - lastCheck < (open ? 20 : 120) * 1000) return;
+  if (/INPUT|SELECT/.test((document.activeElement || {}).tagName || '')) return;
+  lastCheck = Date.now();
+  try { const refs = await STATE.src.refs(); if (refs && (refs.live || '') !== STATE.refsKey) await reload(false, true); } catch (e) { if (e instanceof AuthError) reload(); }
+}, 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) lastCheck = 0; });
+(function start() {
+  if (new URLSearchParams(location.search).has('demo')) return startDemo();
+  const token = loadCfg().token || read(IN_KEY).token;
+  if (token) { STATE.src = new GitHubSource(REPO, token, 'main'); return reload(); }
+  render();
+})();
+</script>
+</body>
+</html>
