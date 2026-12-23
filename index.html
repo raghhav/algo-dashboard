@@ -327,7 +327,7 @@ function demoFiles() {
     const s = side === 'LONG' ? 1 : -1, intended = tick(base * (1 + R(-.03, .03))), entry = tick(intended + s * R(0, .1));
     const dist = entry * R(.35, 1.1) / 100, stop = tick(entry - s * dist), target = tick(entry + s * 2 * dist), q = Math.max(1, Math.floor(2500 / dist));
     const u = rnd() + outcomeTilt * .3; let r, why;
-    if (u > .68) { r = 2; why = 'target'; } else if (u < .42) { r = -1.04; why = 'stop'; } else { r = R(-.8, 1.5); why = 'time'; }
+    if (u > .71) { r = 2; why = 'target'; } else if (u < .52) { r = -1.04; why = 'stop'; } else { r = R(-.8, 1.5); why = 'time'; }
     const now = day === today, em = R(9 * 60 + 20, now ? 11 * 60 + 40 : 14 * 60 + 20); let xm = Math.min(em + R(10, now ? 80 : 230), why === 'time' ? 15 * 60 : 14 * 60 + 50); if (why === 'time' && xm >= 15 * 60) why = 'square_off';
     const exit = tick(entry + s * r * dist), gross = s * (exit - entry) * q, c = costs(entry, exit, q), net = gross - c;
     return { date: day, mode: 'paper', setup: setups[si], version: '1.0', symbol: sym, side, pair_id: '', signal_time: fmtT(em), intended_price: intended,
