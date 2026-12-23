@@ -79,6 +79,7 @@ section { margin-top:34px; } #app > section:first-child { margin-top:26px; }
 .row:hover .nm > span { text-decoration:underline; text-decoration-thickness:1px; text-underline-offset:4px; }
 .nm { font-size:18px; font-weight:600; line-height:1.2; } .nm small { font-size:14px; font-weight:400; color:var(--soft); margin-left:7px; }
 .sub { font-size:14px; color:var(--soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .amt { font-size:18px; font-weight:600; text-align:right; white-space:nowrap; }
+.dayhd { display:flex; justify-content:space-between; gap:12px; padding:22px 0 8px; font-weight:600; color:var(--soft); } .rows .dayhd:first-child { border-top:0; padding-top:8px; }
 .trow { grid-template-columns:minmax(0,1fr) 74px 82px; } .trow.wide { grid-template-columns:minmax(0,1fr) 74px 104px; } .srow { grid-template-columns:minmax(0,1fr) auto; } .srow .full { grid-column:1/-1; }
 .mrow { grid-template-columns:minmax(0,5fr) minmax(76px,3fr) 74px; } .row svg { display:block; width:100%; overflow:visible; }
 .fresh { animation:fresh 2.6s ease-out; } @keyframes fresh { from { background:var(--lift); } }
@@ -529,7 +530,7 @@ const indexName = s => { s = s.replace(/^IDX:/, ''); return INDEX[s] || s.replac
 
 /* ---------- small pieces ---------- */
 const S = { src: null, M: null, raw: null, demo: false, checked: false, mode: '', refsKey: '', scrub: null, ghosts: false, session: null, fresh: null, stale: false,
-  res: '', side: '', strat: '', sort: 'result', range: 0, mq: '', msort: 'up', mgroup: '', why: '', logq: '', logkey: false };
+  res: '', side: '', strat: '', sort: 'result', range: 0, mq: '', msort: 'up', mgroup: '', why: '', skday: '', skby: 'date', skmore: false, logq: '', logkey: false };
 const isToday = M => !!M.status && (S.demo || M.status.date === istToday());
 const running = M => isToday(M) && M.status.state === 'running';
 const statusAt = M => mins((M.status.updated || '').slice(11, 19));
@@ -712,7 +713,8 @@ function tradeRow(t, list, { day = true, setup = true } = {}) {
 function rows(ts, empty, opts) {
   if (!ts.length) return h('div', { class: 'empty', text: empty });
   const list = [...ts].sort((a, b) => a.key < b.key ? 1 : -1), ul = h('ul', { class: 'rows' }), more = h('button', { type: 'button', class: 'btn', style: 'margin-top:14px' }); let n = 0;
-  const page = () => { ul.append(...list.slice(n, n + 25).map(t => tradeRow(t, list, opts))); n += 25; more.hidden = n >= list.length; more.textContent = `Show ${Math.min(25, list.length - n)} more`; };
+  const day = t => { const a = ts.filter(x => x.date === t.date), net = sum(a, x => x.net); return h('li', { class: 'dayhd' }, h('span', { text: dayName(t.date) }), h('span', { class: cls(Math.round(net)), text: sinr(net) })); };
+  const page = () => { ul.append(...list.slice(n, n + 25).flatMap((t, i) => [opts && opts.byDay && (n + i === 0 || list[n + i - 1].date !== t.date) ? day(t) : null, tradeRow(t, list, opts)]).filter(Boolean)); n += 25; more.hidden = n >= list.length; more.textContent = `Show ${Math.min(25, list.length - n)} more`; };
   more.addEventListener('click', page); page();
   return h('div', null, ul, more);
 }
@@ -950,19 +952,28 @@ function calendar(M, m, first) {
 
 /* ---------- skipped signals: did the filters help? ---------- */
 function vSkipped(M) {
-  const all = M.shadow, taken = M.signals.filter(x => x.status === 'taken').length, net = sum(all, t => t.net), g = new Map(); for (const t of all) { if (!g.has(t.why)) g.set(t.why, []); g.get(t.why).push(t); }
-  if (S.why && !g.has(S.why)) S.why = '';
-  const groups = [...g].map(([k, a]) => ({ k, a, s: stats(a) })).sort((a, b) => Math.abs(b.s.net) - Math.abs(a.s.net)), top = Math.max(1, ...groups.map(x => Math.abs(x.s.net))), bars = h('div'), list = h('div');
-  const draw = () => {
-    bars.replaceChildren(h('ul', { class: 'rows' }, groups.map(x => h('li', null, h('button', { type: 'button', class: 'row srow', 'aria-pressed': String(S.why === x.k), style: S.why && S.why !== x.k ? 'opacity:.45' : null, onclick: () => { S.why = S.why === x.k ? '' : x.k; draw(); } },
-      h('span', { class: 'grow' }, h('span', { class: 'nm' }, h('span', { text: x.k })), h('div', { class: 'sub', text: `${many(x.s.n, 'signal')}, ${fr(x.s.avg)} on average` })), h('span', { class: 'amt ' + cls(Math.round(x.s.net)), text: sinr(x.s.net) }),
-      h('span', { class: 'full' }, sv('svg', { viewBox: '0 0 1000 12', height: 12, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, sv('rect', { x: 0, y: 5, width: 1000, height: 2, fill: 'var(--line)' }), sv('rect', { x: x.s.net < 0 ? 500 - Math.abs(x.s.net) / top * 498 : 500, y: 1, width: Math.max(3, Math.abs(x.s.net) / top * 498), height: 10, fill: x.s.net > 0 ? 'var(--gain)' : 'var(--loss-wash)', stroke: x.s.net > 0 ? 'none' : 'var(--loss)', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }), sv('rect', { x: 498.5, y: 0, width: 3, height: 12, fill: 'var(--soft)' }))))))));
-    list.replaceChildren(tradeSection(S.why ? g.get(S.why) : all, S.why || 'Every skipped signal', 'Nothing skipped yet.'));
+  const all = M.shadow, taken = M.signals.filter(x => x.status === 'taken').length, num = h('div', { class: 'sum mid' }), cap = h('div', { class: 'cap' }), bars = h('div'), list = h('div'), first = 10;
+  if (!all.some(t => t.why === S.why)) S.why = ''; if (!all.some(t => t.date === S.skday)) S.skday = '';
+  const day = t => !S.skday || t.date === S.skday, why = t => !S.why || t.why === S.why;
+  const bar = (v, top) => sv('svg', { viewBox: '0 0 1000 12', height: 12, preserveAspectRatio: 'none', 'aria-hidden': 'true' }, sv('rect', { x: 0, y: 5, width: 1000, height: 2, fill: 'var(--line)' }),
+    sv('rect', { x: v < 0 ? 500 - Math.abs(v) / top * 498 : 500, y: 1, width: Math.max(3, Math.abs(v) / top * 498), height: 10, fill: v > 0 ? 'var(--gain)' : 'var(--loss-wash)', stroke: v > 0 ? 'none' : 'var(--loss)', 'stroke-width': 1.5, 'vector-effect': 'non-scaling-stroke' }), sv('rect', { x: 498.5, y: 0, width: 3, height: 12, fill: 'var(--soft)' }));
+  const draw = () => {   // the two breakdowns filter each other: pick a date, then see the reasons on that date
+    const byDate = S.skby === 'date', field = byDate ? 'date' : 'why', key = byDate ? 'skday' : 'why', g = new Map();
+    for (const t of all.filter(byDate ? why : day)) { if (!g.has(t[field])) g.set(t[field], []); g.get(t[field]).push(t); }
+    const groups = [...g].map(([k, a]) => ({ k, s: stats(a) })).sort((a, b) => byDate ? (a.k < b.k ? 1 : -1) : Math.abs(b.s.net) - Math.abs(a.s.net)), top = Math.max(1, ...groups.map(x => Math.abs(x.s.net)));
+    const shown = byDate && !S.skmore ? groups.filter((x, i) => i < first || x.k === S.skday) : groups, picked = all.filter(t => day(t) && why(t)), net = sum(picked, t => t.net), some = S.skday || S.why;
+    roll(num, net, sinr); num.className = 'sum mid ' + cls(Math.round(net));
+    cap.textContent = `is what ${some ? many(picked.length, 'skipped signal') : 'the skipped signals'}${S.skday ? ' on ' + dayName(S.skday) : ''} would have made on paper, after charges${S.why ? `. Reason: ${S.why.toLowerCase()}` : ''}. ${some ? '' : net < 0 ? 'Skipping them has helped so far.' : 'Skipping them has cost money so far.'}`;
+    bars.replaceChildren(h('div', { class: 'ctl', style: 'margin-bottom:12px' }, seg([['date', 'By date'], ['why', 'By reason']], S.skby, v => { S.skby = v; draw(); }, 'Group by'), some ? h('button', { type: 'button', class: 'btn', text: 'Show all', onclick: () => { S.skday = S.why = ''; draw(); } }) : null),
+      h('ul', { class: 'rows' }, shown.map(x => h('li', null, h('button', { type: 'button', class: 'row srow', 'aria-pressed': String(S[key] === x.k), style: S[key] && S[key] !== x.k ? 'opacity:.45' : null, onclick: () => { S[key] = S[key] === x.k ? '' : x.k; draw(); } },
+        h('span', { class: 'grow' }, h('span', { class: 'nm' }, h('span', { text: byDate ? dayName(x.k) : x.k })), h('div', { class: 'sub', text: `${many(x.s.n, 'signal')}, ${many(x.s.wins, 'winner')}, ${fr(x.s.avg)} avg` })), h('span', { class: 'amt ' + cls(Math.round(x.s.net)), text: sinr(x.s.net) }), h('span', { class: 'full' }, bar(x.s.net, top)))))),
+      shown.length < groups.length ? h('button', { type: 'button', class: 'btn', style: 'margin-top:12px', text: `Show ${many(groups.length - shown.length, 'earlier date')}`, onclick: () => { S.skmore = true; draw(); } }) : '',
+      h('div', { class: 'small soft', style: 'margin-top:10px', text: `Tap a ${byDate ? 'date' : 'reason'} to see its signals.` }));
+    list.replaceChildren(tradeSection(picked, S.skday ? `Skipped on ${dayName(S.skday)}` : S.why || 'Every skipped signal', 'Nothing skipped yet.', S.skday ? { day: false } : { day: false, byDay: true }));
   };
-  if (all.length) draw();
+  if (all.length) draw(); else { num.textContent = 'None yet'; cap.textContent = 'Skipped signals are followed on paper, to see what they would have done.'; }
   const lost = M.signals.filter(x => x.status !== 'taken' && !all.some(t => t.date === x.date && t.symbol.includes(x.symbol) && t.setup === x.setup));
-  return { stage: [h('div', { class: 'status', text: `${many(M.signals.length, 'signal')} so far: ${taken} traded, ${M.signals.length - taken} skipped` }), h('div', { class: 'sum mid ' + (all.length ? cls(Math.round(net)) : ''), text: all.length ? sinr(net) : 'None yet' }),
-    h('div', { class: 'cap', text: !all.length ? 'Skipped signals are followed on paper, to see what they would have done.' : `is what the skipped signals would have made on paper, after charges. ${net < 0 ? 'Skipping them has helped so far.' : 'Skipping them has cost money so far.'}` }), all.length ? h('div', { style: 'margin-top:20px' }, bars, h('div', { class: 'small soft', style: 'margin-top:10px', text: 'Tap a reason to see its signals.' })) : null],
+  return { stage: [h('div', { class: 'status', text: `${many(M.signals.length, 'signal')} so far: ${taken} traded, ${M.signals.length - taken} skipped` }), num, cap, all.length ? h('div', { style: 'margin-top:20px' }, bars) : null],
     body: [all.length ? list : null, lost.length ? h('section', null, h('details', { class: 'fold', 'data-k': 'lost' }, h('summary', { text: `${many(lost.length, 'more signal')} skipped without a paper result` }), h('div', { class: 'scroll' }, h('table', null, h('thead', null, h('tr', null, ['When', 'Stock', 'Side', 'Why'].map(x => h('th', { text: x })))), h('tbody', null, [...lost].reverse().slice(0, 200).map(x => h('tr', null, h('td', { text: `${dshort(x.date)}, ${clock(mins(x.time))}` }), h('td', { text: x.symbol }), h('td', { text: sideName(x) }), h('td', { text: x.detail }))))))) ) : null] };
 }
 
