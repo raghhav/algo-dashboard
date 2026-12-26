@@ -39,6 +39,7 @@ h2 { font-size:21px; line-height:1.2; font-weight:600; font-stretch:88%; margin:
 .tag:empty { display:none; }
 .grow { flex:1; }
 .ico { min-width:38px; height:40px; padding:0 8px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; color:var(--soft); text-decoration:none; }
+@media (max-width:480px) { .top { gap:2px; } .top .ico { min-width:28px; padding:0 4px; font-size:15px; } .top .tag { display:none; } .top .tag.live { display:inline; } .sum { font-size:15.5vw !important; } }
 .ico:hover { background:var(--lift); color:var(--ink); } .ico svg { width:20px; height:20px; }
 .ico.busy svg { animation:spin .8s linear infinite; } @keyframes spin { to { transform:rotate(360deg); } }
 nav { position:fixed; z-index:20; left:0; right:0; bottom:0; background:var(--panel); border-top:1px solid var(--line); padding-bottom:env(safe-area-inset-bottom); display:flex; }
@@ -123,6 +124,7 @@ table { width:100%; border-collapse:collapse; margin-top:14px; } th,td { padding
     <a href="#/health" data-r="health" data-i="health">Health<i id="warn" hidden title="Needs a look"></i></a>
   </nav>
   <span class="grow"></span>
+  <a class="ico" href="buzz/" title="Buzz swing dashboard">Buzz</a>
   <a class="ico" href="../" title="Indian market dashboard">India</a>
   <button class="ico" type="button" id="refresh" aria-label="Refresh" title="Refresh" data-i="refresh"></button>
   <button class="ico" type="button" id="theme" aria-label="Switch between light and dark" title="Light or dark" data-i="theme"></button>
