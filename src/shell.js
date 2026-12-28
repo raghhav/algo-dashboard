@@ -47,13 +47,19 @@ function startDemo() { S.demo = true; S.src = APP.demo(); S.checked = true; S.M 
 /* ---------- header and pages ---------- */
 const route = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
 const ALIAS = { history: '', trades: 'detailed', days: 'calendar', behavior: 'behaviour' };   // links to the old tabs
-function header(r = '', M = S.M) {
+// The layout from before lives next to each page as old.html, and shows the page nearest to the one that is open.
+const OLD_PAGES = ['s', 'day', 'night', 'log', 'logs', 'strategies', 'skipped', 'market', 'options', 'luck', 'draws', 'rules', 'crowd', 'health', 'connect'];
+function layoutSwitch(r) {
+  const old = () => { try { localStorage.setItem('algo-layout', 'old'); } catch { /* private mode */ } location.replace('old.html' + location.search + (OLD_PAGES.includes(r) ? location.hash : r && r in ANALYSIS ? '#/history' : '#/')); };
+  return h('div', { class: 'seg lay', role: 'group', 'aria-label': 'Layout' }, h('span', { text: 'Layout' }), h('button', { type: 'button', 'aria-pressed': 'true', text: 'New' }), h('button', { type: 'button', 'aria-pressed': 'false', text: 'Old', onclick: old }));
+}
+function header(r = ALIAS[route()[0]] ?? route()[0], M = S.M) {
   const on = (APP.home || {})[r] ?? r, tag = $('#tag'), analysis = !!M && r in ANALYSIS; tag.replaceChildren(); tag.className = 'tag'; const q = S.demo ? '?demo' : '';
   $('#books').replaceChildren(...BOOKS.flatMap(([c, l]) => [h('b', { text: c }), ...l.map(([id, t, to]) => h('a', { href: id === APP.id ? '#/' : (UP + to || './') + q, class: id === APP.id ? 'on' : '', 'aria-current': id === APP.id ? 'page' : null, text: t }))]));
   if (S.demo) tag.textContent = 'Sample data'; else if (M) APP.tag(M, tag);
   $('#line').replaceChildren(M ? APP.status(M) : h('div', { class: 'status', text: S.src ? 'Loading…' : 'Not connected yet' }));
   $('#chips').replaceChildren(...(analysis ? filters(M).filter(Boolean) : []));
-  $('#acts').replaceChildren(...(!M ? [] : [APP.views.logs ? h('a', { class: 'btn', href: '#/logs', 'aria-current': on === 'logs' ? 'page' : null }, icon('logs'), 'Logs') : null, h('button', { type: 'button', class: 'btn', onclick: () => exportCSV(M) }, icon('download'), 'Export CSV')].filter(Boolean)));
+  $('#acts').replaceChildren(...(!M ? [] : [APP.views.logs ? h('a', { class: 'btn', href: '#/logs', 'aria-current': on === 'logs' ? 'page' : null }, icon('logs'), 'Logs') : null, h('button', { type: 'button', class: 'btn', onclick: () => exportCSV(M) }, icon('download'), 'Export CSV')].filter(Boolean)), layoutSwitch(r));
   const nav = $('#tabs'), was = nav.scrollLeft; nav.replaceChildren(...APP.tabs.map(([id, t]) => h('a', { href: '#/' + id, class: id === on ? 'on' : '', 'aria-current': id === on ? 'page' : null }, t, M && APP.alert && APP.alert(M, id) ? h('i', { title: 'Needs a look' }) : null))); nav.scrollLeft = was;
   const me = nav.querySelector('.on'); if (me && (me.offsetLeft < was || me.offsetLeft + me.offsetWidth > was + nav.clientWidth)) nav.scrollLeft = me.offsetLeft - 40;
 }

@@ -18,4 +18,8 @@ Then run `python3 build.py`. To refresh the copies kept in the private repos as 
 
     python3 build.py --india ../intraday-algo/dashboard --us ../usalgo/dashboard
 
+The `old.html` next to each page is the layout from before 28 December 2026. The Layout switch (New / Old) moves between
+the two and remembers the choice in that browser. Those files are not built: edit them directly, and check that they still
+read the data if its format changes. The copies in the private repos hold only the new pages.
+
 Never put trades, strategy names or strategy rules here. Sample data must stay made up.
