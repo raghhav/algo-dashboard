@@ -1,5 +1,6 @@
 const usd = (n, d = 0) => n == null || isNaN(n) ? '—' : (n < 0 ? '−' : '') + '$' + Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d });
 const susd = n => n == null || isNaN(n) ? '—' : sgn(Math.round(n)) + '$' + Math.abs(Math.round(n)).toLocaleString('en-US');
+const CAPITAL = n => usd(n);
 const MONEY = { s: susd, u: usd, c: n => { const a = Math.abs(n), s = n < 0 ? '−$' : '$', f = (v, d) => String(+v.toFixed(d)); return s + (a >= 1e6 ? f(a / 1e6, 2) + 'M' : a >= 1e4 ? f(a / 1e3, 1) + 'K' : a >= 1e3 ? f(a / 1e3, 2) + 'K' : f(a, 0)); } };
 const px = n => n == null || isNaN(n) ? '—' : n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (n, d = 1) => n == null || isNaN(n) || !isFinite(n) ? '—' : sgn(+n.toFixed(d)) + Math.abs(n).toFixed(d) + '%';

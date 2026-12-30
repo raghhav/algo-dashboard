@@ -186,7 +186,7 @@ function build(raw, wantMode) {
   const settings = yaml(raw.settings), tuning = yaml(raw.tuning), kill = json(raw.kill) || {};
   DOC.data = json(raw.doc);
   DOC.names = Object.fromEntries(((DOC.data || {}).setups || []).map(d => [d.id, d.name]));
-  const capital = +settings.capital || 500000;
+  const capital = +settings.capital || 2e7;
   const all = parseCSV(raw.trades).map(mkTrade);
   const modes = [...new Set(all.map(t => t.mode))];
   const mode = wantMode && modes.includes(wantMode) ? wantMode : modes.includes('live') && settings.mode === 'live' ? 'live' : modes.includes('paper') || !modes.length ? 'paper' : modes[0];
@@ -350,8 +350,8 @@ class Session {
     if (this.playing || !live) { cancelAnimationFrame(this.num._f); this.num._v = v; this.num.textContent = sinr(v); } else roll(this.num, v, sinr);
     this.num.className = 'sum ' + cls(Math.round(v));
     const n = shut.length + open.length ? `${shut.length} closed${open.length ? `, ${open.length} open` : ''}` : 'no trades';
-    this.cap.textContent = !live ? `Closed trades at ${clock(tt)}, ${n}` : this.hasOpen ? `${this.live ? 'So far today' : 'When it stopped'}, ${n}. ${sinr(sum(this.closed, q => q.net))} is booked and ${sinr(sum(M.open, q => q.net))} is still open.`
-      : `${this.isNow && isToday(M) ? (this.live ? 'So far today' : 'Today') : this.isNow ? 'Last session' : 'This session'}, ${shut.length ? `${many(shut.length, 'trade')}, ${shut.filter(q => q.r > 0).length} won, after ${inr(sum(shut, q => q.costs))} in charges` : 'no trades'}`;
+    this.cap.textContent = (this.trades.length ? ofCap(v, M.capital) + ' of capital. ' : '') + (!live ? `Closed trades at ${clock(tt)}, ${n}` : this.hasOpen ? `${this.live ? 'So far today' : 'When it stopped'}, ${n}. ${sinr(sum(this.closed, q => q.net))} is booked and ${sinr(sum(M.open, q => q.net))} is still open.`
+      : `${this.isNow && isToday(M) ? (this.live ? 'So far today' : 'Today') : this.isNow ? 'Last session' : 'This session'}, ${shut.length ? `${many(shut.length, 'trade')}, ${shut.filter(q => q.r > 0).length} won, after ${inr(sum(shut, q => q.costs))} in charges` : 'no trades'}`);
     this.back.hidden = live && !this.playing; this.go.replaceChildren(icon(this.playing ? 'pause' : 'play', !this.playing), this.playing ? 'Pause' : 'Replay the day');
     this.play.textContent = !this.trades.length ? '' : live && !this.playing ? 'Drag across the chart to see any moment, or tap a trade.' : open.length ? 'In play: ' + open.map(q => q.symbol).join(', ') : 'Nothing in play';
   }
@@ -573,7 +573,7 @@ function vStrategy(M, id) {
   const s = st.s, ts = [...st.trades].sort((a, b) => a.key < b.key ? -1 : 1); let c = 0, line = null;
   if (ts.length) line = lineView([{ x: 'Start', y: 0, say: 'before the first trade' }].concat(ts.map((t, i) => ({ x: dshort(t.date), y: c += t.net, t, say: `after trade ${i + 1}, ${t.symbol} on ${dshort(t.date)}, ${sinr(t.net)}` }))), { fmt: sinr, base: 0, label: `Running profit for ${st.name}`, onpick: p => { if (p.t) openTrade(p.t, ts); } });
   return { stage: [h('div', { class: 'status' }, h('a', { href: '#/strategies', text: 'All strategies' })), h('h2', { style: 'font-size:28px;margin-bottom:14px', text: strat(st.id) }), h('div', { class: 'sum mid ' + cls(Math.round(s.net)), text: sinr(s.net) }),
-    h('div', { class: 'cap' }, st.chip ? [h('span', { class: 'pill ' + st.chip.cls, text: st.chip.text }), ' '] : null, st.killed ? `Switched off on ${dlong(st.killed.date)} after ${st.killed.n} trades (${fr(st.killed.avg_r)} on average): ${st.killed.reason}` : (s.n ? `${many(s.n, 'trade')}, ${s.wins} won. ` : 'No trades yet. ') + `Version ${st.version}: ${st.v.text}.`), line ? [h('div', { class: 'plot' }, line.box), line.out] : null],
+    h('div', { class: 'cap' }, s.n ? `${ofCap(s.net, M.capital)} of capital. ` : null, st.chip ? [h('span', { class: 'pill ' + st.chip.cls, text: st.chip.text }), ' '] : null, st.killed ? `Switched off on ${dlong(st.killed.date)} after ${st.killed.n} trades (${fr(st.killed.avg_r)} on average): ${st.killed.reason}` : (s.n ? `${many(s.n, 'trade')}, ${s.wins} won. ` : 'No trades yet. ') + `Version ${st.version}: ${st.v.text}.`), line ? [h('div', { class: 'plot' }, line.box), line.out] : null],
     body: [s.n ? h('section', null, facts([['Average trade', fr(s.avg), cls(s.avg)], ['Average win', fr(s.avgWin)], ['Average loss', fr(s.avgLoss)], ['Won for each ₹1 lost', pfText(s.pf)], ['Planned reward', s.avgRR != null ? `${s.avgRR.toFixed(1)} to 1` : '—'], ['Time held', s.avgHold != null ? span(s.avgHold) : '—'], ['Charges', inr(s.costs)]])) : null,
       rulesCard(st), ts.length ? h('div', { class: 'two even' }, h('section', null, head('Results'), dotPlot(ts, M)), h('section', null, head('How trades ended'), exits(ts))) : null,
       tradeSection(ts, 'Trades', 'No trades for this strategy yet.', { setup: false }), st.shadow.length ? h('section', null, h('details', { class: 'fold', 'data-k': 'ss' + id }, h('summary', { text: `${many(st.shadow.length, 'skipped signal')}, ${sinr(sum(st.shadow, t => t.net))} if they had been traded` }), h('div', { style: 'padding-bottom:14px' }, rows(st.shadow, '', { setup: false })))) : null] };
@@ -667,7 +667,7 @@ const APP = { ...INDIA, id: 'cash', branch: 'live', probe: 'journal/status.json'
   },
   foot(M) { const w = M.commit ? new Date(M.commit.date).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : ''; return `${w ? `Last saved by the server ${w}. ` : ''}${M.fromLive ? 'Trades and positions come from the live feed, about a minute behind. ' : ''}Times are Indian time.`; },
   trades: M => M.shape ??= M.trades.map(t => ({ d: t.date, a: t.a, dur: t.hold, sym: t.symbol, strat: t.setup, side: t.side, gross: t.gross, costs: t.costs, net: t.net, r: t.r, exit: exitName(t.exitReason), raw: t })),
-  capital: M => M.capital, day: d => '#/day/' + d, none: M => 'The numbers fill in as soon as the first trade closes. Open positions and today’s chart are on the Today page.',
+  capital: M => M.capital, overall: M => M.now - M.capital, day: d => '#/day/' + d, none: M => 'The numbers fill in as soon as the first trade closes. Open positions and today’s chart are on the Today page.',
   dim: { one: 'Strategy', many: 'strategies', name: id => strat(id), short: id => setupName(id).code || setupName(id).name, go: id => '#/s/' + encodeURIComponent(id) },
   sym: { one: 'Stock', many: 'Stocks' }, symGroup: { name: 'Sector', of: (t, M) => { const s = t.raw.legs ? t.raw.legs[0].symbol : t.sym, g = Object.entries(M.sectors).find(([, m]) => m.includes(s)); return g ? indexName(g[0]) : 'Other'; } },
   sides: { one: 'Side', all: 'Long and short', vs: 'Long vs short', keys: [['LONG', 'Long', 'act'], ['SHORT', 'Short', 'pink'], ['PAIR', 'Pairs', 'amber', 'maybe']],

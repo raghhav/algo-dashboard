@@ -53,11 +53,16 @@ function layoutSwitch(r) {
   const old = () => { try { localStorage.setItem('algo-layout', 'old'); } catch { /* private mode */ } location.replace('old.html' + location.search + (OLD_PAGES.includes(r) ? location.hash : r && r in ANALYSIS ? '#/history' : '#/')); };
   return h('div', { class: 'seg lay', role: 'group', 'aria-label': 'Layout' }, h('span', { text: 'Layout' }), h('button', { type: 'button', 'aria-pressed': 'true', text: 'New' }), h('button', { type: 'button', 'aria-pressed': 'false', text: 'Old', onclick: old }));
 }
+// The whole book against the capital it started with, on every tab and whatever the filters say.
+function overall(M) {
+  const cap = APP.capital(M), v = APP.overall(M); if (!cap || v == null) return '';
+  return h('div', { class: 'overall' }, h('b', { class: cls(Math.round(v)), text: ofCap(v, cap) }), ' overall ', h('span', { class: 'soft' }, `${MONEY.s(v)} on ${CAPITAL(cap)}`));
+}
 function header(r = ALIAS[route()[0]] ?? route()[0], M = S.M) {
   const on = (APP.home || {})[r] ?? r, tag = $('#tag'), analysis = !!M && r in ANALYSIS; tag.replaceChildren(); tag.className = 'tag'; const q = S.demo ? '?demo' : '';
   $('#books').replaceChildren(...BOOKS.flatMap(([c, l]) => [h('b', { text: c }), ...l.map(([id, t, to]) => h('a', { href: id === APP.id ? '#/' : (UP + to || './') + q, class: id === APP.id ? 'on' : '', 'aria-current': id === APP.id ? 'page' : null, text: t }))]));
   if (S.demo) tag.textContent = 'Sample data'; else if (M) APP.tag(M, tag);
-  $('#line').replaceChildren(M ? APP.status(M) : h('div', { class: 'status', text: S.src ? 'Loading…' : 'Not connected yet' }));
+  $('#line').replaceChildren(M ? APP.status(M) : h('div', { class: 'status', text: S.src ? 'Loading…' : 'Not connected yet' }), M ? overall(M) : '');
   $('#chips').replaceChildren(...(analysis ? filters(M).filter(Boolean) : []));
   $('#acts').replaceChildren(...(!M ? [] : [APP.views.logs ? h('a', { class: 'btn', href: '#/logs', 'aria-current': on === 'logs' ? 'page' : null }, icon('logs'), 'Logs') : null, h('button', { type: 'button', class: 'btn', onclick: () => exportCSV(M) }, icon('download'), 'Export CSV')].filter(Boolean)), layoutSwitch(r));
   const nav = $('#tabs'), was = nav.scrollLeft; nav.replaceChildren(...APP.tabs.map(([id, t]) => h('a', { href: '#/' + id, class: id === on ? 'on' : '', 'aria-current': id === on ? 'page' : null }, t, M && APP.alert && APP.alert(M, id) ? h('i', { title: 'Needs a look' }) : null))); nav.scrollLeft = was;

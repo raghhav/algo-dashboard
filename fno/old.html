@@ -138,13 +138,13 @@ ol { padding-left:20px; max-width:60ch; } ol li { margin:6px 0; }
 [data-theme=light] .btn.main { background:var(--act); color:var(--on-act); } [data-theme=light] .tools .btn.main { background:var(--lift); color:var(--ink); }
 @media (max-width:819px) { [data-theme=light] nav { background:var(--panel); } }
 @media (prefers-reduced-motion:reduce) { *,*::before,*::after { animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; } }
-.lay { display:flex; align-items:center; justify-content:flex-end; gap:2px; padding-top:calc(8px + env(safe-area-inset-top)); font-size:13px; color:var(--soft); } .lay span { margin-right:6px; } .lay button { min-height:30px; padding:0 11px; border-radius:7px; font:inherit; font-weight:600; color:inherit; background:none; border:0; cursor:pointer; } .lay button:hover { color:var(--ink); } .lay button[aria-pressed=true] { background:var(--lift); color:var(--ink); }
+.lay { display:flex; align-items:center; justify-content:flex-end; gap:2px; padding-top:calc(8px + env(safe-area-inset-top)); font-size:13px; color:var(--soft); } .lay span { margin-right:6px; } .lay p { flex:1; min-width:0; margin:0; } .lay p b { font-size:15px; } .lay button { min-height:30px; padding:0 11px; border-radius:7px; font:inherit; font-weight:600; color:inherit; background:none; border:0; cursor:pointer; } .lay button:hover { color:var(--ink); } .lay button[aria-pressed=true] { background:var(--lift); color:var(--ink); }
 </style>
 </head>
 <body>
 <!-- F&O paper book. Reads the private repo in the browser, like the cash dashboard next to it (index.html). No trades or rules in this file. -->
 <div class="stage">
-<div class="wrap lay" role="group" aria-label="Layout"><span>Layout</span><button type="button" id="newlook" aria-pressed="false">New</button><button type="button" aria-pressed="true">Old</button></div>
+<div class="wrap lay" role="group" aria-label="Layout"><p id="overall"></p><span>Layout</span><button type="button" id="newlook" aria-pressed="false">New</button><button type="button" aria-pressed="true">Old</button></div>
 <header class="wrap top">
   <h1>India F&amp;O</h1><span id="tag" class="tag"></span>
   <nav aria-label="Main">
@@ -368,7 +368,7 @@ function build(raw) {
   const status = json(raw.status), all = parseCSV(raw.trades).map(mk).sort((a, b) => a.key < b.key ? -1 : 1), paid = all.filter(t => t.funded);
   for (const s of (status || {}).strategies || []) if (!DOC.names[s.strategy]) DOC.names[s.strategy] = s.name;
   const open = ((status || {}).open || []).map(p => ({ ...p, open: true, date: status.date, entry: num(p.entry_price), last: num(p.mark), best: num(p.best_price), a: mins(p.entry_time), b: null, net: num(p.pnl) || 0, r: num(p.r_open) || 0, skip: p.skip_reason, key: 'open ' + p.id }));
-  const capital = (status || {}).capital || 500000, ids = [...new Set([...(DOC.data.strategies || []).map(s => s.id), ...((status || {}).strategies || []).map(s => s.strategy), ...all.map(t => t.strategy)])].sort();
+  const capital = (status || {}).capital || 2e7, ids = [...new Set([...(DOC.data.strategies || []).map(s => s.id), ...((status || {}).strategies || []).map(s => s.strategy), ...all.map(t => t.strategy)])].sort();
   const strategies = ids.map(id => { const ts = all.filter(t => t.strategy === id), mine = ts.filter(t => t.funded); return { id, name: nameOf(id), st: ((status || {}).strategies || []).find(x => x.strategy === id) || null, doc: (DOC.data.strategies || []).find(x => x.id === id) || null, trades: ts, s: stats(ts), net: sum(mine, t => t.net), nf: mine.length }; });
   const days = []; let run = capital, peak = capital, fall = 0;
   for (const d of [...new Set(paid.map(t => t.date))]) { const ts = paid.filter(t => t.date === d), net = sum(ts, t => t.net); run += net; peak = Math.max(peak, run); fall = Math.max(fall, peak - run); days.push({ date: d, net, end: run, n: ts.length }); }
@@ -659,7 +659,12 @@ async function reload(top, silent) {
 }
 function startDemo() { S.demo = true; S.src = demoFiles(); S.checked = true; S.M = null; history.replaceState(null, '', '#/'); reload(true); }
 const route = () => location.hash.replace(/^#\/?/, '').split('/').map(x => { try { return decodeURIComponent(x); } catch { return x; } });
-function header() {
+// The whole book against the capital it started with, on every tab
+function overall() {
+  const M = S.M, el = $('#overall'), v = M ? M.now - M.capital : NaN, cap = M ? M.capital : 0, p = v / cap * 100; el.replaceChildren(); if (!cap || isNaN(v)) return;
+  el.append(h('b', { class: cls(Math.round(v)), text: pct(p, p && Math.abs(p) < .1 ? 3 : 2) }), ` overall, ${sinr(v)} on ${cap >= 1e7 ? `₹${+(cap / 1e7).toFixed(2)} crore` : inr(cap)}`);
+}
+function header() { overall();
   const M = S.M, on = HOME[route()[0]] ?? route()[0]; $('#tag').textContent = S.demo ? 'Sample data' : M ? 'Paper' : '';
   for (const a of document.querySelectorAll('nav a')) { const me = a.dataset.r === on; a.classList.toggle('on', me); if (me) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); }
 }
