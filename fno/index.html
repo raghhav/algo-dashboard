@@ -308,6 +308,28 @@ addEventListener('keydown', e => {
   if (e.key === 'Tab') { const f = [...sheetEl.querySelectorAll('button:not(:disabled),a')], a = document.activeElement; if (e.shiftKey && (a === f[0] || !f.includes(a))) { e.preventDefault(); f.at(-1).focus(); } else if (!e.shiftKey && a === f.at(-1)) { e.preventDefault(); f[0].focus(); } }
 });
 
+/* ---------- the live line: closed trades, plus the open ones at their price at that moment ---------- */
+// cv: [[time, P&L]] as the server recorded it. trades: [{a, b, net}], b null while open. Gives [[time, P&L, true after a hole]], or null when nothing was recorded.
+function liveLine(cv, trades, o, end, final, hole) {
+  const ts = trades.filter(t => t.a != null && t.a < end).sort((x, y) => x.a - y.a), booked = t => sum(ts.filter(q => q.b != null && q.b <= t), q => q.net), into = t => Math.max(o, Math.min(end, t));
+  if (!cv.length || !ts.length) return null;
+  if (ts.every(t => t.b != null) && Math.abs(booked(Infinity) - final) > 1) return [[o, 0], ...cv.filter(p => p[0] > o && p[0] < end), [end, final]];   // the page has only some of this day's trades
+  const spans = []; for (const t of ts) { const s = spans.at(-1), b = t.b ?? Infinity; if (s && t.a <= s[1]) s[1] = Math.max(s[1], b); else spans.push([t.a, b]); }
+  const out = [[o, 0]];
+  for (const [a, b] of spans) { const A = into(a), B = into(b); let p = A; out.push([A, booked(a)]); for (const [t, v] of cv) if (t > A && t < B) { out.push([t, v, t - p > hole]); p = t; } out.push([B, b === Infinity ? final : booked(b), B - p > hole]); }
+  out.push([end, final]); return out;
+}
+function lineAt(pts, t) {   // null inside a hole
+  let i = 0; while (i < pts.length - 1 && pts[i + 1][0] <= t) i++;
+  const p = pts[i], q = pts[i + 1]; if (!q || t <= p[0]) return p[1]; return q[2] ? null : p[1] + (q[1] - p[1]) * (t - p[0]) / (q[0] - p[0]);
+}
+const linePath = (pts, x, y) => pts.map((p, i) => (i && !p[2] ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join('');
+function areaPath(pts, x, y) { const runs = []; for (const p of pts) if (p[2] || !runs.length) runs.push([p]); else runs.at(-1).push(p); return runs.map(r => linePath(r.map(p => [p[0], p[1]]), x, y) + `L${x(r.at(-1)[0]).toFixed(1)} ${y(0)}L${x(r[0][0]).toFixed(1)} ${y(0)}Z`).join(''); }
+const lineKey = (text, color) => h('span', null, h('b', { style: `height:0;border:0;border-top:2.5px solid var(--${color});border-radius:0` }), h('span', { text }));
+function demoLine(trades, o, end, step) {   // sample data only: a made-up path from entry to exit for each trade
+  const out = []; for (let t = o + step; t <= end; t += step) out.push([t, sum(trades, (q, i) => { const b = q.b ?? end; if (t <= q.a) return 0; if (t >= b) return q.net; const k = (t - q.a) / (b - q.a), u = (t - o) / step; return q.net * k + (Math.abs(q.net) + 60) * 1.5 * Math.sqrt(k * (1 - k)) * (Math.sin(u * .19 + q.a) * .6 + Math.sin(u * .47 + b) * .4); })]); return out;
+}
+
 const inr = (n, d = 0) => n == null || isNaN(n) ? '—' : (n < 0 ? '−\u2060' : '') + '₹' + Math.abs(n).toLocaleString('en-IN', { minimumFractionDigits: d, maximumFractionDigits: d });
 // U+2060 (word joiner) keeps the sign and the ₹ on one line
 const sinr = n => n == null || isNaN(n) ? '—' : (Math.round(n) ? sgn(n) + '\u2060' : '') + '₹' + Math.abs(Math.round(n)).toLocaleString('en-IN');
@@ -729,7 +751,7 @@ function build(raw) {
   const days = []; let run = capital, peak = capital, fall = 0;
   for (const d of [...new Set(paid.map(t => t.date))]) { const ts = paid.filter(t => t.date === d), net = sum(ts, t => t.net); run += net; peak = Math.max(peak, run); fall = Math.max(fall, peak - run); days.push({ date: d, net, end: run, n: ts.length }); }
   const sessions = [...new Set(all.map(t => t.date).concat(status ? status.date : []))].filter(Boolean).sort();
-  return { raw, status, all, paid, open, capital, strategies, days, sessions, now: run, fall, logs: raw.logs || [], tail: raw.tail, fromLive: raw.fromLive, commit: raw.commit, s: stats(paid) };
+  return { raw, curves: json(raw.curves) || {}, status, all, paid, open, capital, strategies, days, sessions, now: run, fall, logs: raw.logs || [], tail: raw.tail, fromLive: raw.fromLive, commit: raw.commit, s: stats(paid) };
 }
 const S = { src: null, M: null, raw: null, demo: false, checked: false, refsKey: '', stale: false, fresh: null, under: '', money: 'all', strat: '', sort: 'net', logq: '' };
 const isToday = M => !!M.status && (S.demo || M.status.date === istToday());
@@ -749,6 +771,26 @@ const agoText = st => { const s = Math.max(0, Math.round((istNow() - new Date(st
 
 /* ---------- today: the index, with every trade drawn where it happened ---------- */
 const OPEN = 9 * 60 + 15, FLAT = 15 * 60, CLOSE = 15 * 60 + 5;
+function moneyChart(trades, until, line, now) {   // the day's P&L: closed trades in steps, and live with the open ones. line: the live P&L; now: the result with open trades, when some are open
+  let s = 0; const pts = [[OPEN, 0]]; for (const t of [...trades].sort((p, q) => p.b - q.b)) { const b = clamp(t.b, OPEN, CLOSE); pts.push([b, s], [b, s += t.net]); }
+  const end = Math.max(pts.at(-1)[0], until); pts.push([end, s]);
+  const fin = now ?? s, two = !!line || now != null, lk = two ? lineKey('', 'act') : null, ck = lineKey('', 'ink'), when = h('span'), shut = m => { let v = 0; for (const p of pts) { if (p[0] > m) break; v = p[1]; } return v; };
+  const tell = m => { const v = m == null ? fin : line ? lineAt(line, m) : null; if (lk) lk.lastChild.textContent = `Live, with open trades ${v == null ? 'not recorded' : sinr(v)}`; ck.lastChild.textContent = `Closed trades ${sinr(m == null ? s : shut(m))}`; when.textContent = m == null ? '' : 'at ' + clock(m); return v; };
+  const box = plot(w => {
+    const H = w > 700 ? 210 : 180, L = 58, R = 16, ys = pts.concat(line || []).map(p => p[1]).concat(0, fin), lo0 = Math.min(...ys), hi0 = Math.max(...ys), pd = (hi0 - lo0) * .1 || 100, lo = lo0 - pd, hi = hi0 + pd, x = m => L + (clamp(m, OPEN, CLOSE) - OPEN) / (CLOSE - OPEN) * (w - L - R), y = v => 14 + (hi - v) / (hi - lo) * (H - 44);
+    const g = sv('svg', { class: 'drag', viewBox: `0 0 ${w} ${H}`, height: H, role: 'img', tabindex: 0, 'aria-label': `Profit and loss through the day. ${two ? `Live, with open trades, ${sinr(fin)}. ` : ''}Closed trades ${sinr(s)}.` }), area = areaPath(line || pts, x, y);
+    g.append(sv('defs', null, sv('clipPath', { id: 'mu' }, sv('rect', { x: 0, y: 0, width: w, height: y(0) })), sv('clipPath', { id: 'md' }, sv('rect', { x: 0, y: y(0), width: w, height: H }))));
+    for (const v of niceTicks(lo, hi, 3)) g.append(sv('line', { x1: L, x2: w - R, y1: y(v), y2: y(v), stroke: v ? 'var(--line)' : 'var(--soft)', 'stroke-dasharray': v ? null : '2 4', opacity: v ? .6 : 1 }), sv('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, compact(v)));
+    for (let t = 600; t <= FLAT; t += 60) g.append(sv('text', { x: x(t), y: H - 8, 'text-anchor': 'middle' }, `${t / 60 > 12 ? t / 60 - 12 : t / 60}${t === 600 ? ' am' : t === 720 ? ' pm' : ''}`));
+    g.append(sv('path', { d: area, fill: 'var(--gain-wash)', 'clip-path': 'url(#mu)' }), sv('path', { d: area, fill: 'var(--loss-wash)', 'clip-path': 'url(#md)' }), ...(line ? [sv('path', { d: linePath(line, x, y), fill: 'none', stroke: 'var(--act)', 'stroke-width': 2, 'stroke-linejoin': 'round' })] : now != null ? [sv('line', { x1: x(end), x2: x(end), y1: y(s), y2: y(now), stroke: 'var(--act)', 'stroke-width': 2, 'stroke-dasharray': '3 3' })] : []), sv('path', { d: linePath(pts, x, y), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    const hair = sv('g', { visibility: 'hidden' }, sv('line', { y1: 8, y2: H - 26, stroke: 'var(--lamp)', 'stroke-width': 2 }), sv('circle', { r: 4, fill: 'var(--ink)' }), sv('circle', { r: 5.5, fill: 'var(--lamp)', stroke: 'var(--panel)', 'stroke-width': 2 })); g.append(hair); let cur = null;
+    const show = m => { cur = m = clamp(m, OPEN, end); const v = tell(m); hair.setAttribute('visibility', 'visible'); hair.setAttribute('transform', `translate(${x(m)} 0)`); hair.children[1].setAttribute('cy', y(shut(m))); hair.children[2].setAttribute('cy', y(v ?? shut(m))); }, hide = () => { cur = null; hair.setAttribute('visibility', 'hidden'); tell(null); };
+    const move = e => show(OPEN + (at(g, e, w, H)[0] - L) / (w - L - R) * (CLOSE - OPEN)); g.addEventListener('pointermove', move); g.addEventListener('pointerdown', move); g.addEventListener('pointerleave', hide); g.addEventListener('blur', hide);
+    g.addEventListener('keydown', e => { const k = { ArrowLeft: -5, ArrowRight: 5 }[e.key]; if (k) { e.preventDefault(); show((cur ?? end) + k); } else if (e.key === 'Escape') hide(); });
+    return g;
+  });
+  tell(null); return h('div', { class: 'plot' }, box, h('div', { class: 'key' }, lk, ck, when));
+}
 function dayChart(M, chain, trades) {
   const pts = chain.series.map(s => ({ m: mins(s[0]), v: s[1], iv: s[2] })), read = h('div', { class: 'play soft', style: 'min-height:21px' });
   const val = m => { let b = pts[0]; for (const p of pts) { if (p.m > m) break; b = p; } return b.v; };
@@ -804,10 +846,12 @@ function vToday(M, day) {
   day = day && M.sessions.includes(day) ? day : last;
   const isNow = st && st.date === day, done = M.all.filter(t => t.date === day), paid = done.filter(t => t.funded), opens = isNow ? M.open : [], net = sum(paid, t => t.net) + sum(opens.filter(t => t.funded), t => t.net);
   const i = M.sessions.indexOf(day), to = d => go(d === last ? '#/today' : '#/day/' + d), big = h('div', { class: 'sum ' + cls(Math.round(net)), text: sinr(net) }), follow = done.length - paid.length;
+  const live = opens.filter(t => t.funded), until = isNow && running(M) ? clamp(mins((st.updated || '').slice(11, 19)), OPEN, CLOSE) : Math.max(FLAT, ...paid.map(t => Math.min(t.b, CLOSE)));
   const cap = paid.length || opens.length ? `${paid.length ? `${many(paid.length, 'funded trade')} closed${opens.length ? `, ${opens.length} open` : ''}, after ${inr(sum(paid, t => t.costs))} in charges.` : `${many(opens.length, 'trade')} open, none closed yet.`}${follow ? ` ${many(follow, 'more signal')} followed without money.` : ''}` : `No funded trades${follow ? `. ${many(follow, 'signal')} followed without money.` : isNow && running(M) ? ' yet.' : ' in this session.'}`;
   const chains = isNow ? (st.chains || []).filter(c => c.series.length > 1) : [], pick = chains.find(c => c.key === S.under) || chains[0], here = pick ? done.concat(opens).filter(t => t.under === pick.key && t.a != null) : [];
   const stage = [day === last ? null : h('div', { class: 'status' }, h('a', { href: '#/today', text: 'Go to the latest session' })),
     h('div', { class: 'head' }, big, h('div', { class: 'day' }, h('button', { class: 'ico', type: 'button', 'aria-label': 'Previous session', disabled: i <= 0, onclick: () => to(M.sessions[i - 1]) }, icon('left')), h('span', { text: dayName(day) }), h('button', { class: 'ico', type: 'button', 'aria-label': 'Next session', disabled: i >= M.sessions.length - 1, onclick: () => to(M.sessions[i + 1]) }, icon('right'))), h('div', { class: 'cap', text: (paid.length || opens.length ? ofCap(net, M.capital) + ' of capital. ' : '') + cap })),
+    paid.length || live.length ? moneyChart(paid, until, liveLine(M.curves[day] || [], paid.concat(live), OPEN, until, net, 25), live.length ? net : null) : null,
     pick ? dayChart(M, pick, here) : null, chains.length > 1 ? h('div', { class: 'tools' }, seg(chains.map(c => [c.key, idxName(c.key)]), pick.key, v => { S.under = v; render(); }, 'Chart')) : null];
   const waits = isNow ? M.strategies.filter(s => s.st && s.st.note) : [];
   return { stage, body: [h('div', { class: waits.length ? 'two' : '' }, waits.length ? h('div', { class: 'side' }, openRows(M), h('section', null, head('What each strategy sees'), h('ul', { class: 'rows' }, waits.map(s => h('li', null, h('a', { class: 'op', style: 'color:inherit;text-decoration:none', href: '#/s/' + s.id }, h('div', { class: 'l1' }, h('span', { style: 'font-weight:600', text: s.name }), pill(s)), h('div', { class: 'small soft', style: 'margin-top:3px', text: s.st.note })))))) ) : openRows(M),
@@ -939,13 +983,14 @@ function demoFiles() {
   const st = ids.map((id, i) => { const t = tally[i], pc = risk(i); return { strategy: id, name: names[i], level: i === 3 && pc > .2 ? 'pressing' : pc ? 'trial' : 'bench', risk_pct: pc, why: `${t.n} trades averaging ${fr(t.r / t.n)}`, note: ['Waiting for a quiet hour', 'Waiting for the first signal', 'Armed: watching for a break', 'In a trade'][i % 4] }; });
   const chains = [mkChain('NIFTY', 25480, 50, 9), mkChain('SENSEX', 83150, 100, 29)], S1 = Math.round(chains[0].spot / 50) * 50 + 50;
   const status = { updated: `${days.at(-1)}T13:32:10`, date: days.at(-1), state: 'running', capital: 5e5, halted: '', vix: 13.2, chains, strategies: st, open: [{ id: 'o1', strategy: ids[3], funded: true, under: 'NIFTY', side: 'UP', strike: S1, expiry: days.at(-1), lots: 2, qty: 130, entry_time: '12:41:05', entry_price: 84.2, mark: 171.5, best_price: 182, floor: 133.1, risk: 3831, pnl: 11349, r_open: 2.96, reason: 'sample signal' }] };
-  return new MemorySource({ 'journal/fno/status.json': JSON.stringify(status), 'journal/fno/trades.csv': [F.join(','), ...rows.map(r => r.join(','))].join('\n'), 'docs/fno_strategies.json': JSON.stringify({ common: {}, strategies: ids.map((id, i) => ({ id, name: names[i], idea: 'The real rules live in your private repo and show up here once you connect.' })) }) }, null);
+  const curves = Object.fromEntries(days.map((d, j) => [d, demoLine(rows.filter(r => r[0] === d && r[4]).map(r => ({ a: mins(r[11]), b: mins(r[13]), net: r[20] })).concat(j === days.length - 1 ? [{ a: 761, b: null, net: 11349 }] : []), OPEN, j === days.length - 1 ? 812.2 : FLAT, 1)]));
+  return new MemorySource({ 'journal/fno/pnl_curve.json': JSON.stringify(curves), 'journal/fno/status.json': JSON.stringify(status), 'journal/fno/trades.csv': [F.join(','), ...rows.map(r => r.join(','))].join('\n'), 'docs/fno_strategies.json': JSON.stringify({ common: {}, strategies: ids.map((id, i) => ({ id, name: names[i], idea: 'The real rules live in your private repo and show up here once you connect.' })) }) }, null);
 }
 async function fetchRaw(src, refs) {
   const main = refs.main || src.ref, live = refs['live-fno'], T = (p, r = main) => src.text(p, r), B = 'journal/fno/';
   const [a, b] = await Promise.all([T(B + 'status.json'), live ? T(B + 'status.json', live) : null]), upd = t => (json(t) || {}).updated || '', use = !!(live && b && upd(b) >= upd(a)), J = use ? live : main;
-  const [trades, doc, logs, commit, tail] = await Promise.all([T(B + 'trades.csv', J), T('docs/fno_strategies.json'), src.list('logs', main).catch(() => []), src.lastCommit(), use ? T(B + 'log_tail.txt', live) : null]);
-  return { status: use ? b : a, trades, doc, logs, commit, tail, fromLive: use, refs: { main, live } };
+  const [trades, doc, logs, commit, tail] = await Promise.all([T(B + 'trades.csv', J), T('docs/fno_strategies.json'), src.list('logs', main).catch(() => []), src.lastCommit(), use ? T(B + 'log_tail.txt', live) : null]), curves = await T(B + 'pnl_curve.json', J) || (use ? await T(B + 'pnl_curve.json') : null);
+  return { curves, status: use ? b : a, trades, doc, logs, commit, tail, fromLive: use, refs: { main, live } };
 }
 
 /* ---------- what this book hands to the shared pages ---------- */

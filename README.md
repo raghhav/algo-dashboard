@@ -22,4 +22,7 @@ The `old.html` next to each page is the layout from before 28 December 2026. The
 the two and remembers the choice in that browser. Those files are not built: edit them directly, and check that they still
 read the data if its format changes. The copies in the private repos hold only the new pages.
 
+The Today and Tonight charts draw closed trades and the live P&L. The live line comes from what the servers record
+(`pnl_curve.json` for the India books, `curves` in the US `live.json`); a day without a record shows closed trades only.
+
 Never put trades, strategy names or strategy rules here. Sample data must stay made up.
