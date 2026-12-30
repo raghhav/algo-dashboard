@@ -101,6 +101,7 @@ function demoFiles() {
     open_positions: [
       { setup: setups[0], symbol: 'INFY', side: 'LONG', state: 'open', qty: 310, entry_price: 1618.4, entry_time: '12:18:10', stop: 1610.35, target: 1634.5, ltp: 1622.1, unrealized: 1147, risk_amount: 2500, r_open: .46 },
       { setup: setups[3], symbol: 'TATASTEEL', side: 'SHORT', state: 'open', qty: 1890, entry_price: 157.9, entry_time: '12:41:31', stop: 159.2, target: 155.3, ltp: 158.0, unrealized: -189, risk_amount: 2500, r_open: -.08 }] });
+  files['journal/pnl_curve.json'] = JSON.stringify(Object.fromEntries(days.map(d => [d, demoLine(trades.filter(t => t.date === d).map(t => ({ a: mins(t.entry_time), b: mins(t.exit_time), net: t.net_pnl })).concat(d === today ? [{ a: 738, b: null, net: 1147 }, { a: 761, b: null, net: -189 }] : []), OPEN, d === today ? 785 : FLAT, 1)])));
   for (const d of days.slice(-12)) {
     const lines = [`08:35:02 INFO    algo: Events ${d}: news=4 results_today=2 results_soon=6 ban=3 blocks=1 rebalance=0 skip=0`, '08:58:00 INFO    algo.broker.angel: Feed connected'];
     for (const t of trades.filter(x => x.date === d)) {
@@ -232,7 +233,7 @@ function build(raw, wantMode) {
     return t;
   });
   const sessions = [...new Set([...trades, ...shadow, ...signals].map(x => x.date).concat(status ? status.date : []))].filter(Boolean).sort();
-  return { raw, capital, mode, modes, trades, shadow, signals, setups, days, sessions, open, now: capital + sum(trades, t => t.net), maxDD, maxDDpct, sectors: sectorGroups(raw.sectors),
+  return { raw, curves: json(raw.curves) || {}, capital, mode, modes, trades, shadow, signals, setups, days, sessions, open, now: capital + sum(trades, t => t.net), maxDD, maxDDpct, sectors: sectorGroups(raw.sectors),
     s: stats(trades), status, logs: raw.logs || [], tail: raw.tail, fromLive: raw.fromLive, commit: raw.commit, review: raw.review };
 }
 function sectorGroups(t) {   // config/sectors.yaml: "  name:" then "members: [A, B]"
@@ -283,6 +284,7 @@ class Session {
     let s = 0; this.pts = [[OPEN, 0]];
     for (const t of this.closed.filter(t => t.b != null).sort((x, y) => x.b - y.b)) { const b = clamp(Math.floor(t.b), OPEN, CLOSE), p = this.pts.at(-1); s += t.net; if (this.pts.length > 1 && p[0] === b) p[1] = s; else this.pts.push([b, p[1]], [b, s]); }
     this.end = Math.max(this.end, this.pts.at(-1)[0]); this.pts.push([this.end, s]);
+    const cv = (M.curves[day] || []).filter(p => p[0] <= this.end + 1); this.line = liveLine(cv, this.closed.concat(this.hasOpen ? M.open : []), OPEN, this.end, this.final, 25);   // open trades included, minute by minute
     this.num = h('div', { class: 'sum' }); this.cap = h('div', { class: 'cap' }); this.play = h('div', { class: 'play soft' });
     this.go = h('button', { class: 'btn main', type: 'button', onclick: () => this.replay() });
     this.back = h('button', { class: 'btn', type: 'button', text: this.live ? 'Back to now' : 'Whole day', onclick: () => { this.stop(); this.at(null); } });
@@ -291,11 +293,12 @@ class Session {
     this.el = h('div', null, h('div', { class: 'head' }, this.num,
       h('div', { class: 'day' }, h('button', { class: 'ico', type: 'button', 'aria-label': 'Previous session', disabled: i <= 0, onclick: () => to(M.sessions[i - 1]) }, icon('left')), h('span', { text: dayName(day) }),
         h('button', { class: 'ico', type: 'button', 'aria-label': 'Next session', disabled: i < 0 || i >= M.sessions.length - 1, onclick: () => to(M.sessions[i + 1]) }, icon('right'))), this.cap),
-      h('div', { class: 'plot' }, this.box = plot(w => this.draw(w)), this.key = h('div', { class: 'key' }, [['Won', 'gain', 1], ['Lost', 'loss', 0]].concat(this.hasOpen ? [['Still open', 'act', 1]] : []).map(([t, c, f]) => h('span', null, h('b', { style: `border-color:var(--${c});background:${f ? `var(--${c})` : 'transparent'}` }), t)))),
+      h('div', { class: 'plot' }, this.box = plot(w => this.draw(w)), this.key = h('div', { class: 'key' }, this.lk = this.line || this.hasOpen ? lineKey('', 'act') : null, this.ck = lineKey('', 'ink'), [['Won', 'gain', 1], ['Lost', 'loss', 0]].concat(this.hasOpen ? [['Still open', 'act', 1]] : []).map(([t, c, f]) => h('span', null, h('b', { style: `border-color:var(--${c});background:${f ? `var(--${c})` : 'transparent'}` }), t)))),
       this.play, this.trades.length || this.ghost.length ? h('div', { class: 'tools' }, this.trades.length ? this.go : null, this.back, this.gb) : null);
     this.key.append(this.gk = h('span', null, h('b', { style: 'border-style:dashed' }), 'Skipped')); this.gk.hidden = !S.ghosts || !this.ghost.length;
     this.t = S.scrub; this.bars = []; this.label();
   }
+  live_(t) { return !this.line ? null : lineAt(this.line, t); }
   value(t) { let v = 0; for (const p of this.pts) { if (p[0] > t) break; v = p[1]; } return v; }
   draw(w) {
     this.w = w; const L = 52, R = 16, top = 22, ch = w > 700 ? 200 : 156, LH = 20, x = t => L + (clamp(t, OPEN, CLOSE) - OPEN) / (CLOSE - OPEN) * (w - L - R); this.x = x; this.LH = LH;
@@ -303,23 +306,23 @@ class Session {
     const all = this.trades.concat(S.ghosts ? this.ghost : []), pos = this.pos = new Map(), lanes = []; let floor = 0;
     for (const list of [this.trades, S.ghosts ? this.ghost : []]) { for (const t of list) { const x0 = x(t.a), x1 = Math.max(x0 + 9, x(t.b ?? this.end)); let k = floor; while (lanes[k] != null && lanes[k] + 3 >= x0) k++; lanes[k] = x1; pos.set(t, { x0, x1, k }); } floor = lanes.length; }
     const y0 = this.y0 = top + ch + 16, H = this.H = y0 + Math.max(1, lanes.length) * LH + 28;
-    const vs = this.pts.map(p => p[1]).concat(0, this.final), pad = Math.max(120, (Math.max(...vs) - Math.min(...vs)) * .1), hi = Math.max(...vs) + pad, lo = Math.min(...vs) - pad, y = this.y = v => top + (hi - v) / (hi - lo) * ch;
-    const d = this.pts.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(''), last = this.pts.at(-1), area = d + `L${x(last[0]).toFixed(1)} ${y(0)}L${x(OPEN)} ${y(0)}Z`;
+    const vs = this.pts.concat(this.line || []).map(p => p[1]).concat(0, this.final), pad = Math.max(120, (Math.max(...vs) - Math.min(...vs)) * .1), hi = Math.max(...vs) + pad, lo = Math.min(...vs) - pad, y = this.y = v => top + (hi - v) / (hi - lo) * ch;
+    const d = this.pts.map((p, i) => (i ? 'L' : 'M') + x(p[0]).toFixed(1) + ' ' + y(p[1]).toFixed(1)).join(''), last = this.pts.at(-1), area = areaPath(this.line || this.pts, x, y);
     const g = this.svg = sv('svg', { class: 'drag', viewBox: `0 0 ${w} ${H}`, height: H, role: 'slider', tabindex: 0, 'aria-label': 'Time in the session. Use the arrow keys to move through the day.', 'aria-valuemin': 0, 'aria-valuemax': Math.round(this.end - OPEN) });
     g.append(sv('defs', null, sv('clipPath', { id: 'cu' }, sv('rect', { x: 0, y: 0, width: w, height: y(0) })), sv('clipPath', { id: 'cd' }, sv('rect', { x: 0, y: y(0), width: w, height: H }))));
     for (let t = 600; t < CLOSE; t += 60) { g.append(sv('line', { x1: x(t), x2: x(t), y1: top - 8, y2: H - 24, stroke: 'var(--line)', 'stroke-width': 1, opacity: .6 })); if (t !== FLAT) g.append(sv('text', { x: x(t), y: H - 8, 'text-anchor': 'middle' }, `${t / 60 > 12 ? t / 60 - 12 : t / 60}${t === 600 ? ' am' : t === 720 ? ' pm' : ''}`)); }
     g.append(sv('text', { x: x(FLAT), y: H - 8, 'text-anchor': 'middle' }, w > 520 ? '3, square-off' : '3'));
     for (const v of niceTicks(lo, hi, 3)) if (v) g.append(sv('text', { x: L - 8, y: y(v) + 4, 'text-anchor': 'end' }, compact(v)));
     g.append(sv('text', { x: L - 8, y: y(0) + 4, 'text-anchor': 'end' }, '₹0'), sv('path', { d: area, fill: 'var(--gain-wash)', 'clip-path': 'url(#cu)' }), sv('path', { d: area, fill: 'var(--loss-wash)', 'clip-path': 'url(#cd)' }),
-      sv('line', { x1: L, x2: w - R, y1: y(0), y2: y(0), stroke: 'var(--soft)', 'stroke-width': 1, 'stroke-dasharray': '2 4' }), sv('path', { d, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
-    if (this.hasOpen && Math.abs(this.final - last[1]) > 1) g.append(sv('line', { x1: x(this.end), x2: x(this.end), y1: y(last[1]), y2: y(this.final), stroke: 'var(--act)', 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
+      sv('line', { x1: L, x2: w - R, y1: y(0), y2: y(0), stroke: 'var(--soft)', 'stroke-width': 1, 'stroke-dasharray': '2 4' }), ...(this.line ? [sv('path', { d: linePath(this.line, x, y), fill: 'none', stroke: 'var(--act)', 'stroke-width': 2, 'stroke-linejoin': 'round' })] : []), sv('path', { d, fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2, 'stroke-linejoin': 'round' }));
+    if (!this.line && this.hasOpen && Math.abs(this.final - last[1]) > 1) g.append(sv('line', { x1: x(this.end), x2: x(this.end), y1: y(last[1]), y2: y(this.final), stroke: 'var(--act)', 'stroke-width': 2, 'stroke-dasharray': '3 3' }));
     this.bars = all.map(t => {
       const { x0, x1, k } = pos.get(t), yy = y0 + k * LH, ww = x1 - x0, win = t.net > 0, col = t.open ? 'var(--act)' : t.would ? 'var(--soft)' : win ? 'var(--gain)' : 'var(--loss)', solid = t.open || (win && !t.would), fits = ww > t.symbol.length * 7.4 + 8;
       const b = sv('g', { class: 'bar' }, sv('rect', { x: x0 + .75, y: yy + .75, width: Math.max(7.5, ww - 1.5), height: LH - 5.5, rx: 3.5, fill: solid ? col : 'var(--panel)', stroke: col, 'stroke-width': 1.5, 'stroke-dasharray': t.would ? '3 3' : null }),
         fits ? sv('text', { x: x0 + 6, y: yy + 11.8, style: `fill:${t.open ? 'var(--on-act)' : t.would ? 'var(--soft)' : win ? '#fff' : 'var(--loss-ink)'}` }, t.symbol) : null);
       b._t = t; g.append(b); return b; });
     if (!all.length) g.append(sv('text', { x: (L + w - R) / 2, y: y0 + 10, 'text-anchor': 'middle', style: 'font-size:14px' }, this.live ? 'Trades will appear here as they happen' : 'No trades in this session'));
-    this.hair = sv('g', null, sv('line', { y1: 8, y2: H - 24, stroke: 'var(--lamp)', 'stroke-width': 2 }), sv('circle', { r: 7, fill: 'var(--lamp)', stroke: 'var(--panel)', 'stroke-width': 3 }), sv('rect', { x: -9, y: 2, width: 18, height: 12, rx: 6, fill: 'var(--lamp)' })); g.append(this.hair);
+    this.hair = sv('g', null, sv('line', { y1: 8, y2: H - 24, stroke: 'var(--lamp)', 'stroke-width': 2 }), sv('circle', { r: 7, fill: 'var(--lamp)', stroke: 'var(--panel)', 'stroke-width': 3 }), sv('rect', { x: -9, y: 2, width: 18, height: 12, rx: 6, fill: 'var(--lamp)' }), sv('circle', { r: 4, fill: 'var(--ink)', stroke: 'var(--panel)', 'stroke-width': 1.5 })); g.append(this.hair);
     this.wire(g, all); this.at(this.t); return g;
   }
   wire(g, all) {
@@ -339,18 +342,20 @@ class Session {
   say(t) { return `${t.symbol} ${sideName(t).toLowerCase()}, ${t.would ? 'skipped, would have made ' : ''}${sinr(t.net)}, ${clock(t.a)} to ${t.b != null ? clock(t.b) : 'now'}`; }
   at(t) {
     if (t != null && t >= this.end) t = null; this.t = S.scrub = t; this.label(); if (!this.hair) return;
-    const live = t == null, tt = live ? this.end : t, v = live ? this.final : this.value(tt);
+    const live = t == null, tt = live ? this.end : t, shut = this.value(tt), v = live ? this.final : this.live_(tt) ?? shut;
+    this.hair.children[3].setAttribute('cy', this.y(shut)); this.hair.children[3].setAttribute('opacity', Math.abs(shut - v) > 1 ? 1 : 0);
     this.hair.setAttribute('transform', `translate(${this.x(tt)} 0)`); this.hair.children[1].setAttribute('cy', this.y(v)); this.hair.children[0].setAttribute('opacity', live ? .35 : 1); this.hair.children[2].setAttribute('opacity', live ? 0 : 1);
     for (const b of this.bars) { b.classList.toggle('wait', !live && b._t.a > tt); b.classList.toggle('past', !live && b._t.b != null && b._t.b <= tt); }
-    this.svg.setAttribute('aria-valuenow', Math.round(tt - OPEN)); this.svg.setAttribute('aria-valuetext', `${clock(tt)}, ${sinr(v)}`);
+    this.svg.setAttribute('aria-valuenow', Math.round(tt - OPEN)); this.svg.setAttribute('aria-valuetext', `${clock(tt)}, ${sinr(v)}${Math.abs(shut - v) > 1 ? `, closed trades ${sinr(shut)}` : ''}`);
   }
   label() {
-    const t = this.t, live = t == null, tt = live ? this.end : t, v = live ? this.final : this.value(tt), M = this.M;
+    const t = this.t, live = t == null, tt = live ? this.end : t, shut_ = this.value(tt), at_ = live ? this.final : this.live_(tt), v = at_ ?? shut_, M = this.M;
+    this.ck.lastChild.textContent = `Closed trades ${sinr(shut_)}`; if (this.lk) this.lk.lastChild.textContent = `Live, with open trades ${at_ == null ? 'not recorded' : sinr(at_)}`;
     const open = this.trades.filter(q => q.a <= tt && (q.b == null || (live ? false : q.b > tt))), shut = this.trades.filter(q => q.b != null && (live || q.b <= tt));
     if (this.playing || !live) { cancelAnimationFrame(this.num._f); this.num._v = v; this.num.textContent = sinr(v); } else roll(this.num, v, sinr);
     this.num.className = 'sum ' + cls(Math.round(v));
     const n = shut.length + open.length ? `${shut.length} closed${open.length ? `, ${open.length} open` : ''}` : 'no trades';
-    this.cap.textContent = (this.trades.length ? ofCap(v, M.capital) + ' of capital. ' : '') + (!live ? `Closed trades at ${clock(tt)}, ${n}` : this.hasOpen ? `${this.live ? 'So far today' : 'When it stopped'}, ${n}. ${sinr(sum(this.closed, q => q.net))} is booked and ${sinr(sum(M.open, q => q.net))} is still open.`
+    this.cap.textContent = (this.trades.length ? ofCap(v, M.capital) + ' of capital. ' : '') + (!live ? `${at_ == null ? 'Closed trades at' : 'At'} ${clock(tt)}, ${n}` : this.hasOpen ? `${this.live ? 'So far today' : 'When it stopped'}, ${n}. ${sinr(sum(this.closed, q => q.net))} is booked and ${sinr(sum(M.open, q => q.net))} is still open.`
       : `${this.isNow && isToday(M) ? (this.live ? 'So far today' : 'Today') : this.isNow ? 'Last session' : 'This session'}, ${shut.length ? `${many(shut.length, 'trade')}, ${shut.filter(q => q.r > 0).length} won, after ${inr(sum(shut, q => q.costs))} in charges` : 'no trades'}`);
     this.back.hidden = live && !this.playing; this.go.replaceChildren(icon(this.playing ? 'pause' : 'play', !this.playing), this.playing ? 'Pause' : 'Replay the day');
     this.play.textContent = !this.trades.length ? '' : live && !this.playing ? 'Drag across the chart to see any moment, or tap a trade.' : open.length ? 'In play: ' + open.map(q => q.symbol).join(', ') : 'Nothing in play';
@@ -651,8 +656,8 @@ async function fetchRaw(src, refs) {
   const upd = t => (json(t) || {}).updated || '', useLive = !!(live && stLive && upd(stLive) >= upd(stMain)), J = useLive ? live : main;
   const [settings, tuning, sectors, trades, shadow, signals, kill, review, logs, commit, doc, tail] = await Promise.all([
     T('config/settings.yaml'), T('config/tuning.yaml'), T('config/sectors.yaml'), T('journal/trades.csv', J), T('journal/shadow_trades.csv', J), T('journal/signals.csv', J),
-    T('journal/kill_state.json', J), T('journal/latest_review.md'), src.list('logs', main).catch(() => []), src.lastCommit(), T('docs/strategies.json'), useLive ? T('journal/log_tail.txt', live) : null]);
-  return { settings, tuning, sectors, trades, shadow, signals, kill, status: useLive ? stLive : stMain, review, logs, commit, doc, tail, refs, fromLive: useLive };
+    T('journal/kill_state.json', J), T('journal/latest_review.md'), src.list('logs', main).catch(() => []), src.lastCommit(), T('docs/strategies.json'), useLive ? T('journal/log_tail.txt', live) : null]), curves = await T('journal/pnl_curve.json', J) || (useLive ? await T('journal/pnl_curve.json') : null);
+  return { curves, settings, tuning, sectors, trades, shadow, signals, kill, status: useLive ? stLive : stMain, review, logs, commit, doc, tail, refs, fromLive: useLive };
 }
 
 /* ---------- what this book hands to the shared pages ---------- */
