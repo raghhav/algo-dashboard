@@ -123,7 +123,7 @@ class Night {
     if (this.playing || !live) { cancelAnimationFrame(this.num._f); this.num._v = v; this.num.textContent = susd(v); } else roll(this.num, v, susd);
     this.num.className = 'sum ' + cls(Math.round(v));
     const n = shut + open.length ? `${shut} closed, ${open.length} open` : 'no trades';
-    this.cap.textContent = live ? (this.isNow ? (this.M.done ? `Tonight's result, ${n}` : `Tonight so far, ${n}`) : `Result of this session, ${n}`) : `${this.full ? 'P&L' : 'Closed trades'} at ${clock(tt)}, ${n}`;
+    this.cap.textContent = (this.trades.length ? ofCap(v, this.M.start || 1e5) + ' of capital. ' : '') + (live ? (this.isNow ? (this.M.done ? `Tonight's result, ${n}` : `Tonight so far, ${n}`) : `Result of this session, ${n}`) : `${this.full ? 'P&L' : 'Closed trades'} at ${clock(tt)}, ${n}`);
     this.back.hidden = live && !this.playing; this.go.replaceChildren(icon(this.playing ? 'pause' : 'play', !this.playing), this.playing ? 'Pause' : 'Replay the night');
     this.play.textContent = live && !this.playing ? 'Drag across the chart to see any moment, or tap a trade.' : open.length ? 'In play: ' + open.map(q => q.symbol).join(', ') : 'Nothing in play';
   }
@@ -239,7 +239,7 @@ const APP = { ...US, id: 'us', probe: 'live.json', demo: () => new MemorySource(
   status: sessionLine, tag: (M, el) => { el.textContent = M.account === 'live' ? 'Live money' : 'Paper'; el.classList.toggle('live', M.account === 'live'); },
   foot: M => `Last update from the server ${when(T(M.updated))} Indian time. Entry times in the tables are Indian time; the time-of-day pages use New York time.${M.T.length >= KEPT ? ` The server sends its newest ${KEPT} trades, so the trade figures cover those.` : ''}`,
   trades: M => M.shape ??= [...M.T].reverse().map(t => ({ d: t.day, a: nyMins(t.day, t.a), when: clock(t.a), dur: t.a && t.b ? t.b - t.a : null, sym: t.symbol, strat: t.strategy, side: t.side > 0 ? 'LONG' : 'SHORT', gross: t.net_pnl + (t.costs || 0), costs: t.costs || 0, net: t.net_pnl, r: t.r_multiple || 0, exit: EXIT[t.exit_reason] || t.exit_reason || 'Closed', raw: t })),
-  equity: M => M.T.length >= KEPT ? M.days.map(d => ({ d: d.d, end: d.end })) : null, capital: M => M.start || 1e5, day: d => '#/night/' + d, none: () => 'The numbers fill in as soon as the first trade closes.',
+  equity: M => M.T.length >= KEPT ? M.days.map(d => ({ d: d.d, end: d.end })) : null, capital: M => M.start || 1e5, overall: M => M.T.length >= KEPT ? M.now - M.start : sum(M.T, t => t.net_pnl), day: d => '#/night/' + d, none: () => 'The numbers fill in as soon as the first trade closes.',
   dim: { one: 'Strategy', many: 'strategies', name: id => { const n = sname(id); return (n.code ? n.code + ' ' : '') + n.name; }, short: id => sname(id).code || sname(id).name },
   sym: { one: 'Stock', many: 'Stocks' }, sides: { one: 'Side', all: 'Long and short', vs: 'Long vs short', keys: [['LONG', 'Long', 'act'], ['SHORT', 'Short', 'pink']], bucket: { title: 'Planned reward-to-risk', sub: 'Target distance divided by stop distance, fixed at entry', pin: 'Reward to 1 of risk', noun: 'Planned reward', order: [...RR.map(x => x[1]), 'No fixed target'], of: t => rrOf(t.raw) } },
   dur: span, durs: [[15 * MIN, 'Up to 15 min'], [30 * MIN, '15 to 30 min'], [60 * MIN, '30 to 60 min'], [120 * MIN, '1 to 2 hours'], [Infinity, 'Over 2 hours']], intraday: true,

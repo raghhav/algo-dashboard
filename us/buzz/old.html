@@ -119,11 +119,11 @@ table { width:100%; border-collapse:collapse; margin-top:14px; } th,td { padding
 .cbar { height:6px; margin:6px 0 5px; background:var(--lift); border-radius:3px; } .cbar i { display:block; height:6px; border-radius:3px; background:var(--soft); } .crow.hot .cbar i { background:var(--lamp); }
 .l1b { display:flex; align-items:center; gap:10px; flex-wrap:wrap; } .rules dd { text-align:left; } .rules { grid-template-columns:minmax(92px,auto) 1fr; max-width:760px; } .sheet .dl { grid-template-columns:minmax(96px,38%) 1fr; }
 @media (min-width:820px) { .pair { display:grid; grid-template-columns:1fr 1fr; gap:0 44px; } }
-.lay { display:flex; align-items:center; justify-content:flex-end; gap:2px; padding-top:calc(8px + env(safe-area-inset-top)); font-size:13px; color:var(--soft); } .lay span { margin-right:6px; } .lay button { min-height:30px; padding:0 11px; border-radius:7px; font:inherit; font-weight:600; color:inherit; background:none; border:0; cursor:pointer; } .lay button:hover { color:var(--ink); } .lay button[aria-pressed=true] { background:var(--lift); color:var(--ink); }
+.lay { display:flex; align-items:center; justify-content:flex-end; gap:2px; padding-top:calc(8px + env(safe-area-inset-top)); font-size:13px; color:var(--soft); } .lay span { margin-right:6px; } .lay p { flex:1; min-width:0; margin:0; } .lay p b { font-size:15px; } .lay button { min-height:30px; padding:0 11px; border-radius:7px; font:inherit; font-weight:600; color:inherit; background:none; border:0; cursor:pointer; } .lay button:hover { color:var(--ink); } .lay button[aria-pressed=true] { background:var(--lift); color:var(--ink); }
 </style>
 </head>
 <body>
-<div class="wrap lay" role="group" aria-label="Layout"><span>Layout</span><button type="button" id="newlook" aria-pressed="false">New</button><button type="button" aria-pressed="true">Old</button></div>
+<div class="wrap lay" role="group" aria-label="Layout"><p id="overall"></p><span>Layout</span><button type="button" id="newlook" aria-pressed="false">New</button><button type="button" aria-pressed="true">Old</button></div>
 <header class="wrap top">
   <h1>Buzz swing</h1><span id="tag" class="tag"></span>
   <nav aria-label="Main">
@@ -418,7 +418,12 @@ async function reload(top, silent) {
   finally { setTimeout(() => btn.classList.remove('busy'), 350); }
 }
 const route = () => location.hash.replace(/^#\/?/, '').split('/')[0];
-function header() { const r = route(); $('#tag').textContent = S.demo ? 'Sample data' : S.M ? 'Paper' : ''; for (const a of document.querySelectorAll('nav a')) { const on = a.dataset.r === r; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
+// The whole book against the capital it started with, on every tab
+function overall() {
+  const M = S.M, el = $('#overall'), v = M ? M.equity - M.capital : NaN, cap = M ? M.capital : 0, p = v / cap * 100; el.replaceChildren(); if (!cap || isNaN(v)) return;
+  el.append(h('b', { class: cls(Math.round(v)), text: pct(p, p && Math.abs(p) < .1 ? 3 : 2) }), ` overall, ${susd(v)} on ${usd(cap)}`);
+}
+function header() { overall(); const r = route(); $('#tag').textContent = S.demo ? 'Sample data' : S.M ? 'Paper' : ''; for (const a of document.querySelectorAll('nav a')) { const on = a.dataset.r === r; a.classList.toggle('on', on); if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); } }
 function render(top) {
   const app = $('#app'), M = S.M, r = route(); header();
   if (r === 'connect' || (!M && !S.src)) { app.replaceChildren(...vConnect()); return; } if (!M) { reload(); return; }

@@ -9,6 +9,7 @@ function short(n) {
   return s + (a >= 1e7 ? f(a / 1e7, 2) + 'Cr' : a >= 1e5 ? f(a / 1e5, 2) + 'L' : a >= 1e3 ? f(a / 1e3, 1) + 'K' : f(a, 0));
 }
 const compact = n => (n < 0 ? '−₹' : '₹') + short(Math.abs(n));
+const CAPITAL = n => n >= 1e7 ? `₹${+(n / 1e7).toFixed(2)} crore` : n >= 1e5 ? `₹${+(n / 1e5).toFixed(2)} lakh` : inr(n);
 const MONEY = { s: sinr, u: inr, c: compact };
 const dayName = d => d ? `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T00:00:00Z').getUTCDay()]}, ${dshort(d)}` : '';
 const istToday = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
