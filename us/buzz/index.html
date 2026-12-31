@@ -825,8 +825,8 @@ const APP = { ...US, id: 'buzz', probe: 'swing.json', demo: () => new MemorySour
 
 /* ---------- the frame around every page: books, title, filters, tabs, loading ---------- */
 const THEME = 'usalgo-theme', IN_KEY = 'algo-dashboard', KEY = APP.region === 'us' ? 'usalgo-dashboard' : IN_KEY;   // one token serves all pages, and so does the theme choice
-const BOOKS = [['India', [['cash', 'Cash', ''], ['fno', 'F&O', 'fno/'], ['basket', 'Basket', 'basket/'], ['hft', 'HFT', 'hft/'], ['expiry', 'Expiry', 'expiry/']]], ['US', [['us', 'Intraday', 'us/'], ['buzz', 'Buzz', 'us/buzz/']]]];
-const UP = { cash: '', fno: '../', basket: '../', hft: '../', expiry: '../', us: '../', buzz: '../../' }[APP.id];
+const BOOKS = [['India', [['cash', 'Cash', ''], ['fno', 'F&O', 'fno/'], ['basket', 'Basket', 'basket/'], ['hft', 'HFT', 'hft/'], ['expiry', 'Expiry', 'expiry/'], ['highrisk', 'High risk', 'highrisk/']]], ['US', [['us', 'Intraday', 'us/'], ['buzz', 'Buzz', 'us/buzz/']]]];
+const UP = { cash: '', fno: '../', basket: '../', hft: '../', expiry: '../', highrisk: '../', us: '../', buzz: '../../' }[APP.id];
 const readKey = k => { try { return JSON.parse(localStorage.getItem(k) || sessionStorage.getItem(k) || '{}'); } catch { return {}; } }, loadCfg = () => readKey(KEY);
 function saveCfg(c, persist) { try { (persist ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); (persist ? sessionStorage : localStorage).removeItem(KEY); } catch { /* private mode */ } }
 function clearCfg() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* ignore */ } }

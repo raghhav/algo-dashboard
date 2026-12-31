@@ -1,7 +1,7 @@
 # algo-dashboard
 
-Seven pages that show trading results stored in separate private repos: cash, F&O, basket, HFT and expiry for India, and
-intraday and buzz swing for the US. This repo holds no data: each page asks for a read-only GitHub token and reads the private
+Eight pages that show trading results stored in separate private repos: cash, F&O, basket, HFT, expiry and high risk for India,
+and intraday and buzz swing for the US. This repo holds no data: each page asks for a read-only GitHub token and reads the private
 repo from your browser. Add `?demo` to any address to see sample data.
 
 ## Changing the pages
@@ -21,7 +21,7 @@ Then run `python3 build.py`. To refresh the copies kept in the private repos as 
 The `old.html` next to each page is the layout from before 28 December 2026. The Layout switch (New / Old) moves between
 the two and remembers the choice in that browser. Those files are not built: edit them directly, and check that they still
 read the data if its format changes. The copies in the private repos hold only the new pages.
-The expiry page is newer than that layout, so it has no `old.html` and no switch.
+The expiry and high risk pages are newer than that layout, so they have no `old.html` and no switch.
 
 The Today and Tonight charts draw closed trades and the live P&L. The live line comes from what the servers record
 (`pnl_curve.json` for the India books, `curves` in the US `live.json`); a day without a record shows closed trades only.
