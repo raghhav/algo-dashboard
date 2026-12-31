@@ -1,6 +1,6 @@
-"""Puts the six dashboard pages together from src/. Each page comes out as one HTML file with nothing to download.
+"""Puts the seven dashboard pages together from src/. Each page comes out as one HTML file with nothing to download.
 
-    python3 build.py                 writes index.html, fno/, basket/, hft/, us/ and us/buzz/ here
+    python3 build.py                 writes index.html, fno/, basket/, hft/, expiry/, us/ and us/buzz/ here
     python3 build.py --check         only says whether those files are up to date
     python3 build.py --india DIR     also copies the India pages into DIR (dashboard/ in the private intraday-algo repo)
     python3 build.py --us DIR        also copies the US pages into DIR (dashboard/ in the private usalgo repo)
@@ -19,9 +19,15 @@ PAGES = {
     'fno': ('india', 'fno/index.html', 'fno.html', 'India F&amp;O · Trade History'),
     'basket': ('india', 'basket/index.html', 'basket.html', 'Random basket · Trade History'),
     'hft': ('india', 'hft/index.html', 'hft.html', 'India HFT · Trade History'),
+    'expiry': ('india', 'expiry/index.html', 'expiry.html', 'India expiry · Trade History'),
     'intraday': ('us', 'us/index.html', 'index.html', 'US intraday · Trade History'),
     'buzz': ('us', 'us/buzz/index.html', 'buzz.html', 'US buzz swing · Trade History'),
 }
+
+
+NO_OLD = {'expiry'}         # made after the layout from before, so there is no old.html next to it
+TO_OLD = ("<script>try { if (localStorage.getItem('algo-layout') === 'old') location.replace('old.html' + location.search + location.hash); } "
+          "catch (e) { /* private mode */ }</script>\n")
 
 
 def read(name):
@@ -34,7 +40,7 @@ def build(page):
     if '</script' in js:
         sys.exit(f'{page}: a script may not contain a closing script tag')
     yaml = page == 'cash'
-    parts = {'title': title, 'css': read('fonts.css') + '\n' + read('kit.css'), 'js': js, 'script-src': f' {YAML}' if yaml else '',
+    parts = {'title': title, 'to-old': '' if page in NO_OLD else TO_OLD, 'css': read('fonts.css') + '\n' + read('kit.css'), 'js': js, 'script-src': f' {YAML}' if yaml else '',
              'head': f'<script src="{YAML}/ajax/libs/js-yaml/4.1.0/js-yaml.min.js" defer></script>\n' if yaml else ''}
     return re.sub(r'\{\{([\w-]+)\}\}', lambda m: parts[m[1]], read('page.html')) + '\n'
 
