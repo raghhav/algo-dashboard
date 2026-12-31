@@ -94,7 +94,7 @@ async function render(top) {
 let seenHash = location.hash;
 addEventListener('hashchange', () => { closeSheet(); if (S.scrub !== undefined) S.scrub = null; const tab = h => h.split('/')[1] || ''; const same = tab(seenHash) === tab(location.hash); seenHash = location.hash; render(!same || location.hash.split('/').length > 2); });
 $('#refresh').addEventListener('click', () => { if (S.src) { lastCheck = Date.now(); reload(false, true); } });
-function theme(t) { document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = t === 'light' ? '#EFEFEE' : '#0E1020'; for (const b of document.querySelectorAll('#themes button')) b.setAttribute('aria-pressed', String(b.dataset.t === t)); }
+function theme(t) { document.documentElement.dataset.theme = t; $('meta[name=theme-color]').content = t === 'light' ? '#EFEFEE' : '#000000'; for (const b of document.querySelectorAll('#themes button')) b.setAttribute('aria-pressed', String(b.dataset.t === t)); }
 for (const b of document.querySelectorAll('#themes button')) b.addEventListener('click', () => { theme(b.dataset.t); try { localStorage.setItem(THEME, b.dataset.t); } catch { /* private mode */ } });
 for (const a of document.querySelectorAll('[data-i]')) a.prepend(icon(a.dataset.i));
 theme(document.documentElement.dataset.theme);
