@@ -1,7 +1,7 @@
 /* ---------- the frame around every page: books, title, filters, tabs, loading ---------- */
 const THEME = 'usalgo-theme', IN_KEY = 'algo-dashboard', KEY = APP.region === 'us' ? 'usalgo-dashboard' : IN_KEY;   // one token serves all pages, and so does the theme choice
-const BOOKS = [['India', [['cash', 'Cash', ''], ['fno', 'F&O', 'fno/'], ['basket', 'Basket', 'basket/'], ['hft', 'HFT', 'hft/']]], ['US', [['us', 'Intraday', 'us/'], ['buzz', 'Buzz', 'us/buzz/']]]];
-const UP = { cash: '', fno: '../', basket: '../', hft: '../', us: '../', buzz: '../../' }[APP.id];
+const BOOKS = [['India', [['cash', 'Cash', ''], ['fno', 'F&O', 'fno/'], ['basket', 'Basket', 'basket/'], ['hft', 'HFT', 'hft/'], ['expiry', 'Expiry', 'expiry/']]], ['US', [['us', 'Intraday', 'us/'], ['buzz', 'Buzz', 'us/buzz/']]]];
+const UP = { cash: '', fno: '../', basket: '../', hft: '../', expiry: '../', us: '../', buzz: '../../' }[APP.id];
 const readKey = k => { try { return JSON.parse(localStorage.getItem(k) || sessionStorage.getItem(k) || '{}'); } catch { return {}; } }, loadCfg = () => readKey(KEY);
 function saveCfg(c, persist) { try { (persist ? localStorage : sessionStorage).setItem(KEY, JSON.stringify(c)); (persist ? sessionStorage : localStorage).removeItem(KEY); } catch { /* private mode */ } }
 function clearCfg() { try { localStorage.removeItem(KEY); sessionStorage.removeItem(KEY); } catch { /* ignore */ } }
@@ -61,10 +61,11 @@ function overall(M) {
 function header(r = ALIAS[route()[0]] ?? route()[0], M = S.M) {
   const on = (APP.home || {})[r] ?? r, tag = $('#tag'), analysis = !!M && r in ANALYSIS; tag.replaceChildren(); tag.className = 'tag'; const q = S.demo ? '?demo' : '';
   $('#books').replaceChildren(...BOOKS.flatMap(([c, l]) => [h('b', { text: c }), ...l.map(([id, t, to]) => h('a', { href: id === APP.id ? '#/' : (UP + to || './') + q, class: id === APP.id ? 'on' : '', 'aria-current': id === APP.id ? 'page' : null, text: t }))]));
+  const mine = $('#books .on'); if (mine && mine.offsetLeft + mine.offsetWidth > $('#books').clientWidth) $('#books').scrollLeft = mine.offsetLeft - 40;
   if (S.demo) tag.textContent = 'Sample data'; else if (M) APP.tag(M, tag);
   $('#line').replaceChildren(M ? APP.status(M) : h('div', { class: 'status', text: S.src ? 'Loading…' : 'Not connected yet' }), M ? overall(M) : '');
   $('#chips').replaceChildren(...(analysis ? filters(M).filter(Boolean) : []));
-  $('#acts').replaceChildren(...(!M ? [] : [APP.views.logs ? h('a', { class: 'btn', href: '#/logs', 'aria-current': on === 'logs' ? 'page' : null }, icon('logs'), 'Logs') : null, h('button', { type: 'button', class: 'btn', onclick: () => exportCSV(M) }, icon('download'), 'Export CSV')].filter(Boolean)), layoutSwitch(r));
+  $('#acts').replaceChildren(...(!M ? [] : [APP.views.logs ? h('a', { class: 'btn', href: '#/logs', 'aria-current': on === 'logs' ? 'page' : null }, icon('logs'), 'Logs') : null, h('button', { type: 'button', class: 'btn', onclick: () => exportCSV(M) }, icon('download'), 'Export CSV')].filter(Boolean)), ...(APP.noOld ? [] : [layoutSwitch(r)]));
   const nav = $('#tabs'), was = nav.scrollLeft; nav.replaceChildren(...APP.tabs.map(([id, t]) => h('a', { href: '#/' + id, class: id === on ? 'on' : '', 'aria-current': id === on ? 'page' : null }, t, M && APP.alert && APP.alert(M, id) ? h('i', { title: 'Needs a look' }) : null))); nav.scrollLeft = was;
   const me = nav.querySelector('.on'); if (me && (me.offsetLeft < was || me.offsetLeft + me.offsetWidth > was + nav.clientWidth)) nav.scrollLeft = me.offsetLeft - 40;
 }
