@@ -24,7 +24,7 @@ const sum = (a, f = x => x) => a.reduce((s, x) => s + f(x), 0);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const sgn = n => n > 0 ? '+' : n < 0 ? '−' : '';
 const cls = n => n > 0 ? 'up' : n < 0 ? 'down' : '';
-const fr = n => n == null || isNaN(n) ? '—' : sgn(+n.toFixed(2)) + Math.abs(n).toFixed(2) + 'R';
+const fr = n => n == null || isNaN(n) ? '—' : sgn(+n.toFixed(2)) + Math.abs(n).toFixed(2) + (APP.unit || 'R');
 const many = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const dshort = d => { if (!d) return ''; const [, m, dd] = d.split('-'); return `${+dd} ${MON[+m - 1]}`; };
