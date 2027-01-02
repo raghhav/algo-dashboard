@@ -1,6 +1,6 @@
-"""Puts the eight dashboard pages together from src/. Each page comes out as one HTML file with nothing to download.
+"""Puts the nine dashboard pages together from src/. Each page comes out as one HTML file with nothing to download.
 
-    python3 build.py                 writes index.html, fno/, basket/, hft/, expiry/, highrisk/, us/ and us/buzz/ here
+    python3 build.py                 writes index.html, fno/, basket/, hft/, expiry/, highrisk/, overnight/, us/ and us/buzz/ here
     python3 build.py --check         only says whether those files are up to date
     python3 build.py --india DIR     also copies the India pages into DIR (dashboard/ in the private intraday-algo repo)
     python3 build.py --us DIR        also copies the US pages into DIR (dashboard/ in the private usalgo repo)
@@ -21,12 +21,13 @@ PAGES = {
     'hft': ('india', 'hft/index.html', 'hft.html', 'India HFT · Trade History'),
     'expiry': ('india', 'expiry/index.html', 'expiry.html', 'India expiry · Trade History'),
     'highrisk': ('india', 'highrisk/index.html', 'highrisk.html', 'India high risk · Trade History'),
+    'overnight': ('india', 'overnight/index.html', 'overnight.html', 'India overnight · Trade History'),
     'intraday': ('us', 'us/index.html', 'index.html', 'US intraday · Trade History'),
     'buzz': ('us', 'us/buzz/index.html', 'buzz.html', 'US buzz swing · Trade History'),
 }
 
 
-NO_OLD = {'expiry', 'highrisk'}     # made after the layout from before, so there is no old.html next to them
+NO_OLD = {'expiry', 'highrisk', 'overnight'}     # made after the layout from before, so there is no old.html next to them
 TO_OLD = ("<script>try { if (localStorage.getItem('algo-layout') === 'old') location.replace('old.html' + location.search + location.hash); } "
           "catch (e) { /* private mode */ }</script>\n")
 
